@@ -1,0 +1,154 @@
+import { expect, test } from "vitest";
+
+import {
+  applyMove,
+  capturingPieces,
+  createInitialPosition,
+  isLegalMove,
+  legalMoves,
+  result,
+} from "../../js/logic/rules.js";
+
+/*  Builds a Position from the `W`/`B`/`WK`/`BK` shorthand of the test
+    cases, e.g. position("White", ["W", "d4"], ["B", "h8"]).  */
+function position(colorToMove, ...pieces) {
+  return {
+    colorToMove,
+    pieces: pieces.map(([mark, square]) => ({
+      square,
+      color: mark.startsWith("W") ? "White" : "Black",
+      kind: mark.endsWith("K") ? "King" : "Man",
+    })),
+  };
+}
+
+/*  The Squares occupied by the given Color, in board order.  */
+function squaresOf(pos, color) {
+  return pos.pieces.filter((piece) => piece.color === color).map((piece) => piece.square);
+}
+
+/*  The Paths sorted, so the tests do not depend on the generation order.  */
+function sorted(paths) {
+  return [...paths].sort();
+}
+
+test("Initial Setup", () => {
+  const initial = createInitialPosition();
+  expect(initial.colorToMove).toBe("Black");
+  expect(squaresOf(initial, "White")).toEqual([
+    "a1", "c1", "e1", "g1", "b2", "d2", "f2", "h2", "a3", "c3", "e3", "g3",
+  ]);
+  expect(squaresOf(initial, "Black")).toEqual([
+    "b6", "d6", "f6", "h6", "a7", "c7", "e7", "g7", "b8", "d8", "f8", "h8",
+  ]);
+  expect(initial.pieces.every((piece) => piece.kind === "Man")).toBe(true);
+});
+
+test("Turn Passes After a Move", () => {
+  const after = applyMove(createInitialPosition(), "f6-g5");
+  expect(after.colorToMove).toBe("White");
+  expect(squaresOf(after, "Black")).toContain("g5");
+  expect(isLegalMove(after, "d6-e5", "Black")).toBe(false);
+  expect(applyMove(after, "d6-e5")).toEqual(after);
+});
+
+test("Man Steps Only Forward", () => {
+  const pos = position("White", ["W", "d4"], ["B", "h8"]);
+  expect(sorted(legalMoves(pos))).toEqual(["d4-c5", "d4-e5"]);
+});
+
+test("Man Cannot Capture Backward", () => {
+  const pos = position("White", ["W", "e5"], ["B", "d4"], ["B", "h8"]);
+  expect(isLegalMove(pos, "e5xc3", "White")).toBe(false);
+  expect(sorted(legalMoves(pos))).toEqual(["e5-d6", "e5-f6"]);
+});
+
+test("King Steps One Square", () => {
+  const pos = position("White", ["WK", "d4"], ["B", "h8"]);
+  expect(sorted(legalMoves(pos))).toEqual(["d4-c3", "d4-c5", "d4-e3", "d4-e5"]);
+});
+
+test("King Captures Backward", () => {
+  const pos = position("White", ["WK", "e5"], ["B", "d4"], ["B", "h8"]);
+  expect(legalMoves(pos)).toEqual(["e5xc3"]);
+});
+
+test("King Cannot Capture From Distance", () => {
+  const pos = position("White", ["WK", "a1"], ["B", "d4"], ["B", "h8"]);
+  expect(isLegalMove(pos, "a1xe5", "White")).toBe(false);
+  expect(legalMoves(pos)).toEqual(["a1-b2"]);
+});
+
+test("Capture Is Mandatory", () => {
+  const pos = position("White", ["W", "c3"], ["W", "g3"], ["B", "d4"], ["B", "h8"]);
+  expect(isLegalMove(pos, "g3-h4", "White")).toBe(false);
+  expect(applyMove(pos, "g3-h4")).toEqual(pos);
+  expect(capturingPieces(pos)).toEqual(["c3"]);
+});
+
+test("Shorter Capture May Be Chosen", () => {
+  const pos = position("White", ["W", "a5"], ["W", "e1"], ["B", "b6"], ["B", "f2"], ["B", "f4"]);
+  expect(sorted(legalMoves(pos))).toEqual(["a5xc7", "e1xg3xe5"]);
+  const after = applyMove(pos, "a5xc7");
+  expect(after.colorToMove).toBe("Black");
+  expect(squaresOf(after, "Black")).not.toContain("b6");
+});
+
+test("Capture Continues to the End", () => {
+  const pos = position("White", ["W", "e1"], ["B", "f2"], ["B", "f4"], ["B", "h8"]);
+  expect(isLegalMove(pos, "e1xg3", "White")).toBe(false);
+  expect(applyMove(pos, "e1xg3")).toEqual(pos);
+  expect(legalMoves(pos)).toEqual(["e1xg3xe5"]);
+  const after = applyMove(pos, "e1xg3xe5");
+  expect(after.colorToMove).toBe("Black");
+  expect(squaresOf(after, "Black")).not.toContain("f2");
+  expect(squaresOf(after, "Black")).not.toContain("f4");
+});
+
+test("Jumped Piece Not Jumped Again", () => {
+  const pos = position("White", ["WK", "c3"], ["B", "d4"], ["B", "h8"]);
+  expect(legalMoves(pos)).toEqual(["c3xe5"]);
+  const after = applyMove(pos, "c3xe5");
+  expect(after.colorToMove).toBe("Black");
+  expect(squaresOf(after, "Black")).not.toContain("d4");
+  expect(squaresOf(after, "White")).toContain("e5");
+  expect(squaresOf(after, "White")).not.toContain("c3");
+});
+
+test("Promotion at the End of a Step", () => {
+  const pos = position("White", ["W", "c7"], ["B", "a3"]);
+  const after = applyMove(pos, "c7-d8");
+  expect(after.pieces).toContainEqual({ square: "d8", color: "White", kind: "King" });
+});
+
+test("Promotion Ends a Capture", () => {
+  const pos = position("White", ["W", "b6"], ["B", "c7"], ["B", "e7"], ["B", "a3"]);
+  expect(legalMoves(pos)).toEqual(["b6xd8"]);
+  const after = applyMove(pos, "b6xd8");
+  expect(after.pieces).toContainEqual({ square: "d8", color: "White", kind: "King" });
+  expect(squaresOf(after, "Black")).not.toContain("c7");
+  expect(squaresOf(after, "Black")).toContain("e7");
+  expect(after.colorToMove).toBe("Black");
+});
+
+test("No Legal Move Loses", () => {
+  const pos = position("Black", ["W", "a1"], ["B", "b2"], ["B", "c3"], ["B", "h8"]);
+  const after = applyMove(pos, "h8-g7");
+  expect(result(after)).toBe("BlackWins");
+});
+
+test("Malformed and illegal Paths", () => {
+  const initial = createInitialPosition();
+  expect(isLegalMove(initial, "", "Black")).toBe(false);
+  expect(isLegalMove(initial, "f6 g5", "Black")).toBe(false);
+  expect(isLegalMove(initial, "f6-g5", "White")).toBe(false);
+  expect(isLegalMove(initial, "e1xg3", "Black")).toBe(false);
+  expect(applyMove(initial, "f6-g5x")).toEqual(initial);
+  expect(applyMove(initial, "zz")).toEqual(initial);
+});
+
+test("No Captures and no Result yet", () => {
+  const initial = createInitialPosition();
+  expect(capturingPieces(initial)).toEqual([]);
+  expect(result(initial)).toBeNull();
+});
