@@ -1,0 +1,89 @@
+name: Build and Deploy to Release Branch
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Run client tests
+        working-directory: client
+        run: npm test
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Run server tests
+        working-directory: server
+        run: npm test
+
+  build-and-deploy:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Build application
+        working-directory: client
+        run: npm run build
+
+      - name: Deploy to release branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Create or checkout release branch
+          git checkout -B release
+
+          # Remove all files except the build output and .git
+          find . -maxdepth 1 ! -name 'client' ! -name '.git' ! -name '.' ! -name '..' -exec rm -rf {} +
+
+          # Move dist contents to root
+          mv client/dist/* .
+          rm -rf client
+
+          # Add all changes
+          git add -A
+
+          # Commit and push
+          git commit -m "chore: deploy build from commit ${{ github.sha }}" || echo "No changes to commit"
+          git push origin release --force
