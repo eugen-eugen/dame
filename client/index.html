@@ -10,8 +10,54 @@
   <main class="layout">
     <p id="status" class="status" role="status">Loading…</p>
     <section id="board" class="board" aria-label="Board"></section>
-    <div id="controls" class="controls"></div>
+    <div id="controls" class="controls">
+      <button id="newGameButton" type="button" data-i18n="control.newGame">New game</button>
+      <button id="onlineButton" type="button" data-i18n="control.online"
+              data-i18n-title="control.onlineSoon" title="Online play is not available yet"
+              disabled>Online game</button>
+      <button id="offerDrawButton" type="button" data-i18n="control.offerDraw" hidden>Offer draw</button>
+      <button id="resignButton" type="button" data-i18n="control.resign" hidden>Resign</button>
+      <button id="acceptButton" type="button" data-i18n="control.accept" hidden>Accept</button>
+      <button id="declineButton" type="button" data-i18n="control.decline" hidden>Decline</button>
+      <button id="helpButton" type="button" data-i18n="control.help">Help</button>
+      <label class="language">
+        <span data-i18n="control.language">Language</span>
+        <select id="langSelect">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </label>
+    </div>
   </main>
-  <script type="module" src="/js/main.js"></script>
+  <dialog id="resumeDialog" aria-labelledby="resumeTitle">
+    <h2 id="resumeTitle" data-i18n="resume.title">Resume game?</h2>
+    <p data-i18n="resume.text">An unfinished game was found on this device.</p>
+    <div class="dialog-buttons">
+      <button id="resumeResumeButton" type="button" data-i18n="resume.resume">Resume</button>
+      <button id="resumeNewButton" type="button" data-i18n="resume.new">Start new</button>
+    </div>
+  </dialog>
+  <dialog id="resultDialog" aria-labelledby="resultTitle">
+    <h2 id="resultTitle" data-i18n="result.title">Result</h2>
+    <p id="resultText"></p>
+    <div class="dialog-buttons">
+      <button id="resultNewGameButton" type="button" data-i18n="result.newGame">New game</button>
+    </div>
+  </dialog>
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <h2 id="helpTitle" data-i18n="help.title">Rules of the game</h2>
+    <p id="helpBody" class="help-body" data-i18n="help.body">Rules of the game</p>
+    <div class="dialog-buttons">
+      <button id="helpCloseButton" type="button" data-i18n="help.close">Close</button>
+    </div>
+  </dialog>
+  <dialog id="roomDialog" aria-labelledby="roomTitle">
+    <h2 id="roomTitle" data-i18n="room.title">Room unavailable</h2>
+    <p id="roomText"></p>
+    <div class="dialog-buttons">
+      <button id="roomLocalButton" type="button" data-i18n="room.local">Start a local game</button>
+    </div>
+  </dialog>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

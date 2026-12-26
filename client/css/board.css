@@ -117,3 +117,48 @@ body {
 .controls button:hover {
   background: #4a4641;
 }
+.controls .language {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.controls select {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #55524d;
+  border-radius: 4px;
+  background: #3c3935;
+  color: #eee;
+}
+
+dialog {
+  max-width: min(90vw, 30rem);
+  border: 1px solid #55524d;
+  border-radius: 6px;
+  background: #3c3935;
+  color: #eee;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.dialog-buttons button {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid #55524d;
+  border-radius: 4px;
+  background: #4a4641;
+  color: #eee;
+  cursor: pointer;
+}
+
+.help-body {
+  white-space: pre-line;
+}
