@@ -130,3 +130,40 @@ describe("Game Controller game end", () => {
     expect(state.moves).toEqual([]);
   });
 });
+
+describe("Game Controller resume", () => {
+  test("injects a saved Game with its status and moves", () => {
+    const controller = game();
+    controller.move("f6-g5");
+    controller.move("c3-d4");
+    const saved = {
+      position: controller.state().position,
+      moves: controller.state().moves,
+      status: "InProgress",
+      result: null,
+    };
+    const reloaded = createGameController({ mode: "Local" });
+    reloaded.resume(saved);
+    const state = reloaded.state();
+    expect(state.status).toBe("InProgress");
+    expect(state.moves).toEqual(["f6-g5", "c3-d4"]);
+    expect(state.position.colorToMove).toBe("Black");
+  });
+
+  test("derives the draw offerer of a DrawOffered saved Game", () => {
+    const controller = game();
+    controller.move("f6-g5"); /*  White to move  */
+    controller.offerDraw();
+    const saved = {
+      position: controller.state().position,
+      moves: controller.state().moves,
+      status: "DrawOffered",
+      result: null,
+    };
+    const reloaded = createGameController({ mode: "Local" });
+    reloaded.resume(saved);
+    const state = reloaded.state();
+    expect(state.status).toBe("DrawOffered");
+    expect(state.drawOfferedBy).toBe("White");
+  });
+});

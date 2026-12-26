@@ -1,11 +1,12 @@
-/*  The App Shell: bootstraps the client -- i18n, Game Controller, Board
-    View -- and provides the control bar and the dialogs for the resume
-    offer, the result, the help, and the unavailable-room rejection
-    ([[FV.app-shell]]).  */
+/*  The App Shell: bootstraps the client -- i18n, Game Controller,
+    Board View, and Local Persistence -- and provides the control bar
+    and the dialogs for the resume offer, the result, the help, and the
+    unavailable-room rejection ([[FV.app-shell]]).  */
 
 import "../css/board.css";
 
 import { createGameController } from "./logic/game-controller.js";
+import { clearGame, createPersistence, loadGame } from "./persistence/persistence.js";
 import { createBoardView } from "./ui/board-view.js";
 import { currentLanguage, initI18n, onLanguageChange, setLanguage, t } from "./i18n.js";
 import { parseOnlineRoom } from "./utils/url-util.js";
@@ -13,6 +14,7 @@ import { parseOnlineRoom } from "./utils/url-util.js";
 initI18n();
 
 const controller = createGameController({ mode: "Local" });
+createPersistence(controller);
 createBoardView({ root: document.getElementById("board"), controller });
 
 const status = document.getElementById("status");
@@ -70,9 +72,13 @@ document.getElementById("resultNewGameButton").addEventListener("click", () => {
   resultDialog.close();
   controller.newGame();
 });
-document.getElementById("resumeResumeButton").addEventListener("click", () => resumeDialog.close());
+document.getElementById("resumeResumeButton").addEventListener("click", () => {
+  resumeDialog.close();
+  controller.resume(savedGame);
+});
 document.getElementById("resumeNewButton").addEventListener("click", () => {
   resumeDialog.close();
+  clearGame();
   controller.newGame();
 });
 document.getElementById("roomLocalButton").addEventListener("click", () => {
@@ -91,8 +97,6 @@ onLanguageChange(() => {
   renderRoom();
 });
 
-controller.newGame();
-
 /*  A Room link without a reachable Room is rejected: the person is
     informed and offered a Local Game instead.  The online adapter of
     the online-play task takes over the reachability check later.  */
@@ -100,6 +104,17 @@ const roomId = parseOnlineRoom();
 function renderRoom() {
   if (roomId) roomText.textContent = t("room.text", { room: roomId });
 }
+
+/*  An unfinished Game saved on the device is offered for resuming;
+    otherwise a new Game starts right away. A Room link takes
+    precedence, its fresh Local Game starting behind the room dialog.  */
+const savedGame = roomId ? null : loadGame();
+if (savedGame) {
+  resumeDialog.showModal();
+} else {
+  controller.newGame();
+}
+
 if (roomId) {
   renderRoom();
   roomDialog.showModal();

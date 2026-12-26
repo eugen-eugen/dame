@@ -1,8 +1,8 @@
 /*  The Game Controller: owns the state of the current Game -- status,
     Position, Moves, and the pending Draw Offer -- and applies Moves,
-    Draw Offers, and Resignations through the Rule Engine, emitting
-    change events, so rendering and transport stay independent of the
-    game state ([[FV.game-controller]]).  */
+    Draw Offers, and Resignations through the Rule Engine, emits
+    change events, and resumes saved Games, so rendering and transport
+    stay independent of the game state ([[FV.game-controller]]).  */
 
 import {
   applyMove,
@@ -140,10 +140,27 @@ export function createGameController({ mode = "Local", position = null } = {}) {
     emit("change");
   }
 
+  /*  Injects a saved Game -- the { position, moves, status, result }
+      snapshot of the Local Persistence -- into a fresh Game, deriving
+      the Draw Offerer of a DrawOffered Game from the Color to move.  */
+  function resume(saved) {
+    game = {
+      mode,
+      status: saved.status,
+      result: saved.result,
+      drawOfferedBy: saved.status === "DrawOffered" ? saved.position.colorToMove : null,
+      position: saved.position,
+      moves: [...saved.moves],
+      selected: null,
+      pending: null,
+    };
+    emit("change");
+  }
+
   function on(event, handler) {
     if (!handlers.has(event)) handlers.set(event, []);
     handlers.get(event).push(handler);
   }
 
-  return { newGame, select, move, offerDraw, answerDraw, resign, state, on };
+  return { newGame, select, move, offerDraw, answerDraw, resign, resume, state, on };
 }
