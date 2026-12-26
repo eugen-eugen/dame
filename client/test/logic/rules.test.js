@@ -7,7 +7,7 @@ import {
   isLegalMove,
   legalMoves,
   result,
-} from "../../js/logic/rules.js";
+} from "../../../shared/rules.js";
 
 /*  Builds a Position from the `W`/`B`/`WK`/`BK` shorthand of the test
     cases, e.g. position("White", ["W", "d4"], ["B", "h8"]).  */

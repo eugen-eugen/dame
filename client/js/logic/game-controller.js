@@ -11,7 +11,7 @@ import {
   isLegalMove,
   legalMoves,
   result,
-} from "./rules.js";
+} from "../../../shared/rules.js";
 
 export function createGameController({ mode = "Local", position = null } = {}) {
   const handlers = new Map();

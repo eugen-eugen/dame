@@ -3,7 +3,7 @@
     highlighting legal targets, obliged Pieces, and the last Move
     ([[FV.board-view]], [[DECISION:dom-board]]).  */
 
-import { isDark, toFileRank, toSquare } from "../logic/squares.js";
+import { isDark, toFileRank, toSquare } from "../../../shared/squares.js";
 
 /*  The Squares in grid order: rank 8 down to 1 over file a to h, so
     White sits at the bottom; a flipped Board reverses this order.  */

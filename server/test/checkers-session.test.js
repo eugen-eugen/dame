@@ -15,10 +15,124 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { checkersSessionStore } = await import("../src/shared/checkers-session.js");
+const { checkersSessionStore: store } = await import("../src/shared/checkers-session.js");
 hooks.deregister();
 
-test("createSession keeps the room creation options as config", () => {
-  const session = checkersSessionStore.createSession({ hostClientId: "a" });
-  assert.deepEqual(session, { config: { hostClientId: "a" }, state: null });
+/*  Sends a join as the multiplay worker does on a WebSocket upgrade.  */
+function join(session, clientId) {
+  return store.createInitState(session, { clientId });
+}
+
+test("createSession seeds the host as White", () => {
+  const session = store.createSession({ clientId: "host-1" });
+  assert.deepEqual(session, {
+    config: { clientId: "host-1" },
+    state: { moves: [], parts: { "host-1": "White" } },
+  });
+});
+
+test("Colors Assigned in Join Order", () => {
+  const session = store.createSession({ clientId: "a" });
+  assert.equal(join(session, "a").part, "White");
+  assert.equal(join(session, "b").part, "Black");
+  assert.equal(join(session, "c").part, "Spectator");
+  assert.deepEqual(join(session, "d").parts, {
+    a: "White",
+    b: "Black",
+    c: "Spectator",
+    d: "Spectator",
+  });
+});
+
+test("Rejoin Keeps the Color", () => {
+  const session = store.createSession({ clientId: "a" });
+  join(session, "a");
+  join(session, "b");
+  join(session, "c");
+  // Device B reloads the page and rejoins with its persistent client id:
+  assert.equal(join(session, "b").part, "Black");
+  // Device C remains a Spectator:
+  assert.equal(join(session, "c").part, "Spectator");
+});
+
+test("Spectator Move Discarded", () => {
+  const session = store.createSession({ clientId: "a" });
+  join(session, "a");
+  join(session, "b");
+  join(session, "c");
+  // Device C (Spectator) sends the legal-looking Move f6-g5:
+  store.applyMove(session, { number: 1, path: "f6-g5", color: "Black", clientId: "c" });
+  // The stored Game of the Room contains no Move:
+  assert.deepEqual(session.state.moves, []);
+});
+
+test("Only the Color to Move Moves", () => {
+  const session = store.createSession({ clientId: "a" });
+  join(session, "a");
+  join(session, "b");
+  // White tries to move first, while Black is to move:
+  store.applyMove(session, { number: 1, path: "f6-g5", color: "White", clientId: "a" });
+  assert.deepEqual(session.state.moves, []);
+  // A client without a part cannot move either:
+  store.applyMove(session, { number: 1, path: "f6-g5", color: "Black", clientId: "nobody" });
+  assert.deepEqual(session.state.moves, []);
+});
+
+test("Move numbering and legality are enforced", () => {
+  const session = store.createSession({ clientId: "a" });
+  join(session, "a");
+  join(session, "b");
+  // Not the next number yet:
+  store.applyMove(session, { number: 2, path: "f6-g5", color: "Black", clientId: "b" });
+  assert.deepEqual(session.state.moves, []);
+  // A legal Black Step lands:
+  store.applyMove(session, { number: 1, path: "f6-g5", color: "Black", clientId: "b" });
+  assert.deepEqual(session.state.moves, ["f6-g5"]);
+  // A replay of the already applied number is ignored:
+  store.applyMove(session, { number: 1, path: "f6-g5", color: "Black", clientId: "b" });
+  assert.deepEqual(session.state.moves, ["f6-g5"]);
+  // An illegal Path is ignored:
+  store.applyMove(session, { number: 2, path: "a1-c3", color: "White", clientId: "a" });
+  assert.deepEqual(session.state.moves, ["f6-g5"]);
+  // White answers with a legal Step:
+  store.applyMove(session, { number: 2, path: "e3-d4", color: "White", clientId: "a" });
+  assert.deepEqual(session.state.moves, ["f6-g5", "e3-d4"]);
+});
+
+test("init_state carries the envelope, game, parts, and part", () => {
+  const session = store.createSession({ clientId: "a" });
+  join(session, "a");
+  join(session, "b");
+  store.applyMove(session, { number: 1, path: "f6-g5", color: "Black", clientId: "b" });
+  const players = [
+    { clientId: "a", playerName: "Alpha" },
+    { clientId: "b", playerName: "Bravo" },
+    { clientId: "c", playerName: "Charlie" },
+  ];
+  const init = store.createInitState(session, {
+    roomId: "room-1",
+    clientId: "c",
+    playerCount: 3,
+    players,
+  });
+  assert.equal(init.roomId, "room-1");
+  assert.equal(init.clientId, "c");
+  assert.equal(init.playerCount, 3);
+  assert.deepEqual(init.players, players);
+  assert.equal(init.part, "Spectator");
+  assert.deepEqual(init.parts, { a: "White", b: "Black", c: "Spectator" });
+  assert.deepEqual(init.game.moves, ["f6-g5"]);
+  assert.equal(init.game.position.colorToMove, "White");
+  assert.equal(init.game.status, "Ongoing");
+  assert.equal(init.game.result, null);
+});
+
+test("Full state and config changes are ignored", () => {
+  const session = store.createSession({ clientId: "a" });
+  store.applyFullState(session, { pieces: "hacked" });
+  store.applyConfig(session, { injected: true });
+  assert.deepEqual(session, {
+    config: { clientId: "a" },
+    state: { moves: [], parts: { a: "White" } },
+  });
 });
