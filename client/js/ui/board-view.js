@@ -1,7 +1,9 @@
 /*  The Board View: renders the Position into the DOM grid of 64 Squares
     and turns taps and drags into Move requests to the Game Controller,
-    highlighting legal targets, obliged Pieces, and the last Move
-    ([[FV.board-view]], [[DECISION:dom-board]]).  */
+    highlighting legal targets, obliged Pieces, and the last Move; the
+    grid reorients to a chosen Color at the bottom, and a `canPlay`
+    predicate gates the input of online Spectators and of the Color not
+    to move ([[FV.board-view]], [[DECISION:dom-board]]).  */
 
 import { isDark, toFileRank, toSquare } from "../../../shared/squares.js";
 
@@ -24,7 +26,7 @@ function landingOf(path, prefix) {
   return cut < 0 ? rest : rest.slice(0, cut);
 }
 
-export function createBoardView({ root, controller, flipped = false }) {
+export function createBoardView({ root, controller, flipped = false, canPlay = () => true }) {
   const cells = new Map();
   let dragFrom = null;
 
@@ -75,7 +77,7 @@ export function createBoardView({ root, controller, flipped = false }) {
       multi-jump Capture, a Piece of the Color to move is selected.  */
   function tap(square) {
     const state = controller.state();
-    if (state.status !== "InProgress") return;
+    if (state.status !== "InProgress" || !canPlay()) return;
     const prefix = state.pending ? state.pending.path.length : 2;
     const path = state.targets.find((candidate) => landingOf(candidate, prefix) === square);
     if (path) {
@@ -96,7 +98,7 @@ export function createBoardView({ root, controller, flipped = false }) {
     const cell = event.target.closest("[data-square]");
     if (!cell) return;
     const state = controller.state();
-    if (state.status !== "InProgress" || state.pending) return;
+    if (state.status !== "InProgress" || state.pending || !canPlay()) return;
     const piece = state.position?.pieces.find((candidate) => candidate.square === cell.dataset.square);
     if (piece && piece.color === state.position.colorToMove) {
       dragFrom = cell.dataset.square;
@@ -115,6 +117,17 @@ export function createBoardView({ root, controller, flipped = false }) {
 
   controller.on("change", render);
 
+  /*  Reorients the grid so that the given Color sits at the bottom --
+      an online player sees the own Color, a Spectator White.  */
+  function setFlipped(next) {
+    if (next === flipped) return;
+    flipped = next;
+    build();
+    render();
+  }
+
   build();
   render();
+
+  return { setFlipped };
 }

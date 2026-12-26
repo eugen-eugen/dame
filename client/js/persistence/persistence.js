@@ -1,7 +1,8 @@
 /*  The Local Persistence: stores the current Local Game as a JSON
     snapshot after every Move of an unfinished Game, loads it on start,
     and removes it when the Game finishes or is abandoned -- the only
-    module accessing localStorage for Games ([[FV.local-persistence]]).  */
+    module accessing localStorage for Games. An Online Game is never
+    stored: the Room is its only source ([[FV.local-persistence]]).  */
 
 const SAVE_KEY = "checkers.save.v1";
 
@@ -79,8 +80,11 @@ export function clearGame() {
 export function createPersistence(controller) {
   controller.on("change", () => {
     const game = controller.state();
+    if (game.mode !== "Local") return;
     if (game.status === "Finished") clearGame();
     else if (game.moves.length > 0) saveGame(game);
   });
-  controller.on("abandon", () => clearGame());
+  controller.on("abandon", (game) => {
+    if (game.mode === "Local") clearGame();
+  });
 }

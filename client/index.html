@@ -9,12 +9,11 @@
 <body>
   <main class="layout">
     <p id="status" class="status" role="status">Loading…</p>
+    <p id="presence" class="status" hidden></p>
     <section id="board" class="board" aria-label="Board"></section>
     <div id="controls" class="controls">
       <button id="newGameButton" type="button" data-i18n="control.newGame">New game</button>
-      <button id="onlineButton" type="button" data-i18n="control.online"
-              data-i18n-title="control.onlineSoon" title="Online play is not available yet"
-              disabled>Online game</button>
+      <button id="onlineButton" type="button" data-i18n="control.online">Online game</button>
       <button id="offerDrawButton" type="button" data-i18n="control.offerDraw" hidden>Offer draw</button>
       <button id="resignButton" type="button" data-i18n="control.resign" hidden>Resign</button>
       <button id="acceptButton" type="button" data-i18n="control.accept" hidden>Accept</button>
@@ -57,6 +56,17 @@
     <div class="dialog-buttons">
       <button id="roomLocalButton" type="button" data-i18n="room.local">Start a local game</button>
     </div>
+  </dialog>
+  <dialog id="onlineDialog" aria-labelledby="onlineTitle">
+    <h2 id="onlineTitle" data-i18n="online.title">Online game</h2>
+    <p data-i18n="online.text">Share this link to invite the other player:</p>
+    <input id="onlineShareLink" class="share-link" readonly />
+    <div class="dialog-buttons">
+      <button id="onlineCopyButton" type="button" data-i18n="online.copy">Copy link</button>
+      <button id="onlineCloseButton" type="button" data-i18n="online.close">Close</button>
+    </div>
+    <p data-i18n="online.rooms">Your rooms</p>
+    <ul id="onlineRoomList" class="room-list"></ul>
   </dialog>
   <script type="module" src="/js/app.js"></script>
 </body>

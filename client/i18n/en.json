@@ -3,7 +3,6 @@
   "color.black": "Black",
   "control.newGame": "New game",
   "control.online": "Online game",
-  "control.onlineSoon": "Online play is not available yet",
   "control.offerDraw": "Offer draw",
   "control.resign": "Resign",
   "control.accept": "Accept",
@@ -26,5 +25,14 @@
   "help.close": "Close",
   "room.title": "Room unavailable",
   "room.text": "The room \"{room}\" does not exist or has expired.",
-  "room.local": "Start a local game"
+  "room.local": "Start a local game",
+  "online.title": "Online game",
+  "online.text": "Share this link to invite the other player:",
+  "online.copy": "Copy link",
+  "online.copied": "Link copied",
+  "online.close": "Close",
+  "online.rooms": "Your rooms",
+  "online.rejoin": "Join",
+  "online.none": "No rooms yet.",
+  "presence.players": "{count} players in the room."
 }

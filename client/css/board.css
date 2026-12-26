@@ -162,3 +162,36 @@ dialog::backdrop {
 .help-body {
   white-space: pre-line;
 }
+
+.share-link {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #55524d;
+  border-radius: 4px;
+  background: #2e2c29;
+  color: #eee;
+}
+
+.room-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.room-list button {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid #55524d;
+  border-radius: 4px;
+  background: #4a4641;
+  color: #eee;
+  cursor: pointer;
+}

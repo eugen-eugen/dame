@@ -12,9 +12,9 @@ function mount() {
   document.body.innerHTML = '<section id="board" class="board"></section>';
   const root = document.getElementById("board");
   const controller = createGameController({ mode: "Local" });
-  createBoardView({ root, controller });
+  const view = createBoardView({ root, controller });
   controller.newGame();
-  return { root, controller };
+  return { root, controller, view };
 }
 
 describe("Board View grid", () => {
@@ -40,5 +40,28 @@ describe("Board View interaction", () => {
     root.querySelector('[data-square="a5"]').click();
     expect(controller.state().moves).toEqual(["b6-a5"]);
     expect(controller.state().position.colorToMove).toBe("White");
+  });
+});
+
+describe("Board View orientation and gating", () => {
+  test("setFlipped reorients the grid to the other Color at the bottom", () => {
+    const { root, view } = mount();
+    const firstSquare = () => root.querySelector("[data-square]").dataset.square;
+    expect(firstSquare()).toBe("a8");
+    view.setFlipped(true);
+    expect(firstSquare()).toBe("h1");
+    view.setFlipped(false);
+    expect(firstSquare()).toBe("a8");
+  });
+
+  test("gates the input by the canPlay predicate", () => {
+    document.body.innerHTML = '<section id="board" class="board"></section>';
+    const root = document.getElementById("board");
+    const controller = createGameController({ mode: "Local" });
+    createBoardView({ root, controller, canPlay: () => false });
+    controller.newGame();
+    root.querySelector('[data-square="b6"]').click();
+    expect(controller.state().selected).toBe(null);
+    expect(root.querySelectorAll(".target")).toHaveLength(0);
   });
 });

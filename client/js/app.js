@@ -1,10 +1,13 @@
 /*  The App Shell: bootstraps the client -- i18n, Game Controller,
-    Board View, and Local Persistence -- and provides the control bar
-    and the dialogs for the resume offer, the result, the help, and the
-    unavailable-room rejection ([[FV.app-shell]]).  */
+    Board View, Local Persistence, and the Online adapter -- and provides
+    the control bar and the dialogs for the resume offer, the result,
+    the help, the online Room, and the unavailable-room rejection
+    ([[FV.app-shell]]).  */
 
 import "../css/board.css";
 
+import { createOnlineDialog } from "./components/online-dialog.js";
+import { createNetworkManager } from "./comm/network-manager.js";
 import { createGameController } from "./logic/game-controller.js";
 import { clearGame, createPersistence, loadGame } from "./persistence/persistence.js";
 import { createBoardView } from "./ui/board-view.js";
@@ -13,11 +16,27 @@ import { parseOnlineRoom } from "./utils/url-util.js";
 
 initI18n();
 
-const controller = createGameController({ mode: "Local" });
+/*  A Room link drives the online flow: `?online=new` creates a Room,
+    `?online=<roomId>` joins it; without one the client plays Local.  */
+const roomId = parseOnlineRoom();
+const controller = createGameController({ mode: roomId ? "Online" : "Local" });
 createPersistence(controller);
-createBoardView({ root: document.getElementById("board"), controller });
+const network = createNetworkManager({
+  controller,
+  onInit: () => {
+    board.setFlipped(network.ownColor === "Black");
+    renderPresence();
+  },
+  onPresence: renderPresence,
+});
+const board = createBoardView({
+  root: document.getElementById("board"),
+  controller,
+  canPlay: () => network.canPlay(),
+});
 
 const status = document.getElementById("status");
+const presence = document.getElementById("presence");
 const langSelect = document.getElementById("langSelect");
 const resultText = document.getElementById("resultText");
 const roomText = document.getElementById("roomText");
@@ -25,6 +44,16 @@ const resultDialog = document.getElementById("resultDialog");
 const resumeDialog = document.getElementById("resumeDialog");
 const helpDialog = document.getElementById("helpDialog");
 const roomDialog = document.getElementById("roomDialog");
+const onlineDialog = createOnlineDialog({
+  dialog: document.getElementById("onlineDialog"),
+  shareInput: document.getElementById("onlineShareLink"),
+  copyButton: document.getElementById("onlineCopyButton"),
+  closeButton: document.getElementById("onlineCloseButton"),
+  roomList: document.getElementById("onlineRoomList"),
+  onRejoin: (room) => {
+    window.location.search = `?online=${room}`;
+  },
+});
 
 const RESULT_KEYS = {
   WhiteWins: "result.whiteWins",
@@ -37,6 +66,7 @@ function colorName(color) {
 }
 
 function statusText(state) {
+  if (!state.position) return "";
   if (state.status === "DrawOffered") {
     return t("status.drawOffered", { color: colorName(state.drawOfferedBy) });
   }
@@ -45,23 +75,57 @@ function statusText(state) {
 }
 
 /*  Renders the status line and the state-dependent control buttons, and
-    announces a finished Game through the result dialog.  */
+    announces a finished Game through the result dialog. The Draw and
+    Resign controls stay hidden from the online person not entitled to
+    use them: the offer from the Color not to move, the answer from the
+    offerer.  */
 function render() {
   const state = controller.state();
   status.textContent = statusText(state);
   const inProgress = state.status === "InProgress";
   const offered = state.status === "DrawOffered";
-  document.getElementById("offerDrawButton").hidden = !inProgress;
-  document.getElementById("resignButton").hidden = !inProgress;
-  document.getElementById("acceptButton").hidden = !offered;
-  document.getElementById("declineButton").hidden = !offered;
+  const online = state.mode === "Online";
+  const ownColor = network.ownColor;
+  const mayOffer =
+    inProgress && (!online || ownColor === state.position?.colorToMove);
+  const mayAnswer = !offered || !online || ownColor !== state.drawOfferedBy;
+  document.getElementById("newGameButton").hidden = online;
+  document.getElementById("onlineButton").disabled = online;
+  document.getElementById("offerDrawButton").hidden = !mayOffer;
+  document.getElementById("resignButton").hidden = !mayOffer;
+  document.getElementById("acceptButton").hidden = !offered || !mayAnswer;
+  document.getElementById("declineButton").hidden = !offered || !mayAnswer;
   if (state.status === "Finished") {
     resultText.textContent = t(RESULT_KEYS[state.result]);
     if (!resultDialog.open) resultDialog.showModal();
   }
 }
 
-document.getElementById("newGameButton").addEventListener("click", () => controller.newGame());
+/*  Starts a new Game: a Local Game restarts in place, an online Game
+    opens a fresh Room, the only coherent restart online.  */
+function startNewGame() {
+  if (controller.state().mode === "Online") {
+    window.location.search = "?online=new";
+    return;
+  }
+  controller.newGame();
+}
+
+/*  Shows the opponent presence of the online Game: the number of
+    players seated in the Room, hidden for a Local Game.  */
+function renderPresence() {
+  if (controller.state().mode !== "Online") {
+    presence.hidden = true;
+    return;
+  }
+  presence.hidden = false;
+  presence.textContent = t("presence.players", { count: network.playerCount() });
+}
+
+document.getElementById("newGameButton").addEventListener("click", startNewGame);
+document.getElementById("onlineButton").addEventListener("click", () => {
+  window.location.search = "?online=new";
+});
 document.getElementById("offerDrawButton").addEventListener("click", () => controller.offerDraw());
 document.getElementById("resignButton").addEventListener("click", () => controller.resign());
 document.getElementById("acceptButton").addEventListener("click", () => controller.answerDraw(true));
@@ -70,7 +134,7 @@ document.getElementById("helpButton").addEventListener("click", () => helpDialog
 document.getElementById("helpCloseButton").addEventListener("click", () => helpDialog.close());
 document.getElementById("resultNewGameButton").addEventListener("click", () => {
   resultDialog.close();
-  controller.newGame();
+  startNewGame();
 });
 document.getElementById("resumeResumeButton").addEventListener("click", () => {
   resumeDialog.close();
@@ -83,7 +147,8 @@ document.getElementById("resumeNewButton").addEventListener("click", () => {
 });
 document.getElementById("roomLocalButton").addEventListener("click", () => {
   roomDialog.close();
-  controller.newGame();
+  /*  a fresh page without the Room link resumes the Local mode  */
+  window.location.search = "";
 });
 langSelect.value = currentLanguage();
 langSelect.addEventListener("change", () => setLanguage(langSelect.value));
@@ -95,19 +160,19 @@ onLanguageChange(() => {
   langSelect.value = currentLanguage();
   render();
   renderRoom();
+  renderPresence();
 });
 
-/*  A Room link without a reachable Room is rejected: the person is
-    informed and offered a Local Game instead.  The online adapter of
-    the online-play task takes over the reachability check later.  */
-const roomId = parseOnlineRoom();
+/*  A Room link whose Room cannot be reached is rejected: the person is
+    informed and offered a Local Game instead.  */
 function renderRoom() {
   if (roomId) roomText.textContent = t("room.text", { room: roomId });
 }
 
 /*  An unfinished Game saved on the device is offered for resuming;
-    otherwise a new Game starts right away. A Room link takes
-    precedence, its fresh Local Game starting behind the room dialog.  */
+    otherwise a new Game starts right away. A Room link takes precedence:
+    its fresh Game starts behind the online flow, which either creates or
+    joins the Room or rejects an unavailable one.  */
 const savedGame = roomId ? null : loadGame();
 if (savedGame) {
   resumeDialog.showModal();
@@ -115,7 +180,14 @@ if (savedGame) {
   controller.newGame();
 }
 
-if (roomId) {
-  renderRoom();
-  roomDialog.showModal();
+if (roomId === "new") {
+  network
+    .createRoom()
+    .then((created) => onlineDialog.show(created, network.listRooms))
+    .catch((error) => console.warn("checkers: the Room could not be created", error));
+} else if (roomId) {
+  network.joinRoom(roomId).catch(() => {
+    renderRoom();
+    roomDialog.showModal();
+  });
 }

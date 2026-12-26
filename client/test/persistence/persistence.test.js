@@ -94,6 +94,17 @@ describe("Local Persistence", () => {
     controller.newGame(); /*  abandons the unfinished Game  */
     expect(store.has("checkers.save.v1")).toBe(false);
   });
+
+  test("does not store an Online Game", () => {
+    const store = stubStorage();
+    const controller = createGameController({ mode: "Online" });
+    createPersistence(controller);
+    controller.newGame();
+    controller.move("f6-g5");
+    expect(store.has("checkers.save.v1")).toBe(false);
+    controller.newGame(); /*  abandons the Online Game  */
+    expect(store.has("checkers.save.v1")).toBe(false);
+  });
 });
 
 describe("Resume After Reload", () => {

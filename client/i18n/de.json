@@ -3,7 +3,6 @@
   "color.black": "Schwarz",
   "control.newGame": "Neues Spiel",
   "control.online": "Online-Spiel",
-  "control.onlineSoon": "Online-Spiel ist noch nicht verfügbar",
   "control.offerDraw": "Remis anbieten",
   "control.resign": "Aufgeben",
   "control.accept": "Annehmen",
@@ -26,5 +25,14 @@
   "help.close": "Schließen",
   "room.title": "Raum nicht verfügbar",
   "room.text": "Der Raum \"{room}\" existiert nicht oder ist abgelaufen.",
-  "room.local": "Lokales Spiel starten"
+  "room.local": "Lokales Spiel starten",
+  "online.title": "Online-Spiel",
+  "online.text": "Teile diesen Link, um den zweiten Spieler einzuladen:",
+  "online.copy": "Link kopieren",
+  "online.copied": "Link kopiert",
+  "online.close": "Schließen",
+  "online.rooms": "Deine Räume",
+  "online.rejoin": "Beitreten",
+  "online.none": "Noch keine Räume.",
+  "presence.players": "{count} Spieler im Raum."
 }
