@@ -1,6 +1,7 @@
 {
   "color.white": "Weiß",
   "color.black": "Schwarz",
+  "color.spectator": "Zuschauer",
   "control.newGame": "Neues Spiel",
   "control.online": "Online-Spiel",
   "control.offerDraw": "Remis anbieten",
@@ -34,5 +35,6 @@
   "online.rooms": "Deine Räume",
   "online.rejoin": "Beitreten",
   "online.none": "Noch keine Räume.",
-  "presence.players": "{count} Spieler im Raum."
+  "presence.players": "{count} Spieler im Raum.",
+  "presence.color": "Du bist {color}."
 }

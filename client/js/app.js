@@ -111,15 +111,26 @@ function startNewGame() {
   controller.newGame();
 }
 
-/*  Shows the opponent presence of the online Game: the number of
-    players seated in the Room, hidden for a Local Game.  */
+/*  Shows the opponent presence of the online Game: the Color the player
+    holds and the number of players seated in the Room, hidden for a
+    Local Game.  */
 function renderPresence() {
   if (controller.state().mode !== "Online") {
     presence.hidden = true;
     return;
   }
   presence.hidden = false;
-  presence.textContent = t("presence.players", { count: network.playerCount() });
+  const colorNames = {
+    White: t("color.white"),
+    Black: t("color.black"),
+    Spectator: t("color.spectator"),
+  };
+  const own = colorNames[network.ownColor];
+  const parts = [
+    own ? t("presence.color", { color: own }) : "",
+    t("presence.players", { count: network.playerCount() }),
+  ];
+  presence.textContent = parts.filter(Boolean).join(" ");
 }
 
 document.getElementById("newGameButton").addEventListener("click", startNewGame);

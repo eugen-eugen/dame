@@ -1,6 +1,7 @@
 {
   "color.white": "White",
   "color.black": "Black",
+  "color.spectator": "Spectator",
   "control.newGame": "New game",
   "control.online": "Online game",
   "control.offerDraw": "Offer draw",
@@ -34,5 +35,6 @@
   "online.rooms": "Your rooms",
   "online.rejoin": "Join",
   "online.none": "No rooms yet.",
-  "presence.players": "{count} players in the room."
+  "presence.players": "{count} players in the room.",
+  "presence.color": "You are {color}."
 }
