@@ -3,12 +3,12 @@ main = "src/worker.js"
 compatibility_date = "2026-07-14"
 
 [[durable_objects.bindings]]
-name = "GAME_ROOM"
+name = "DAME_ROOM"
 class_name = "dameRooms"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["GameRoom"]
+new_sqlite_classes = ["DameRoom"]
 
 # Placeholder id, sufficient for "wrangler dev": create the namespace
 # with "npx wrangler kv namespace create ROOM_REGISTRY" before deploying.
