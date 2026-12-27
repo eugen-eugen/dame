@@ -3,7 +3,7 @@ main = "src/worker.js"
 compatibility_date = "2026-07-14"
 
 [[durable_objects.bindings]]
-name = "DAME_ROOM"
+name = "GAME_ROOM"
 class_name = "dameRooms"
 
 [[migrations]]
