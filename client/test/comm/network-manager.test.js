@@ -154,7 +154,7 @@ describe("Online adapter move relay", () => {
         { clientId: "g", playerName: "Mira" },
       ],
       joined: [{ clientId: "g", playerName: "Mira" }],
-      parts: { w: "White", g: "Black" },
+      presence: { w: "White", g: "Black" },
     });
     emit("move", { number: 1, path: "f6-g5", fromClient: "g" });
     expect(controller.state().moves).toEqual(["f6-g5"]);

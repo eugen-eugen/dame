@@ -127,11 +127,12 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
     if (onPresence) onPresence();
   };
   roomClient.on("player-count", presence);
-  /*  A joiner that arrived after our own init_state comes with the part
-      assignments in the roster update, so its Moves stay authorized.  */
+  /*  A joiner that arrived after our own init_state comes with the
+      session presence payload (the part assignments) in the roster
+      update, so its Moves stay authorized.  */
   roomClient.on("peer-joined", (data) => {
-    if (data && data.parts && typeof data.parts === "object") {
-      parts = { ...parts, ...data.parts };
+    if (data && data.presence && typeof data.presence === "object") {
+      parts = { ...parts, ...data.presence };
     }
     presence();
   });
