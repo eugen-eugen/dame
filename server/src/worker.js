@@ -7,7 +7,7 @@ import { checkersSessionStore } from "./shared/checkers-session.js";
 
 const worker = createMultiplayWorker(checkersSessionStore);
 
-export const GameRoom = worker.GameRoom;
+export const dameRooms = worker.GameRoom;
 
 export default {
   fetch: (request, env, ctx) => worker.fetch(request, env, ctx),
