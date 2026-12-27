@@ -74,4 +74,12 @@ export const checkersSessionStore = createSessionStore({
   roomMetadata(options = {}) {
     return { hostClientId: options.clientId ?? null };
   },
+
+  /*  The part assignments travel with the roster broadcast, so a seated
+      player authorizes the Moves of a joiner that arrived after its own
+      init_state.  */
+  presence(session) {
+    const state = session && session.state;
+    return state && state.parts ? { ...state.parts } : null;
+  },
 });

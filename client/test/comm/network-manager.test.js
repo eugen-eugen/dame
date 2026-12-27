@@ -125,6 +125,41 @@ describe("Online adapter move relay", () => {
     expect(__state.sent).toEqual([]);
   });
 
+  test("applies a remote Move of a joiner seated after the own init_state", async () => {
+    const controller = createGameController({ mode: "Online" });
+    controller.newGame();
+    const network = createNetworkManager({ controller });
+    /*  the host seated alone as White, like the Room of a fresh link  */
+    __state.createRoomImpl = async () => ({
+      clientId: "client-1",
+      playerCount: 1,
+      players: [{ clientId: "w", playerName: "White" }],
+      game: {
+        position: createInitialPosition(),
+        moves: [],
+        status: "Ongoing",
+        result: null,
+      },
+      parts: { w: "White" },
+      part: "White",
+    });
+    await network.createRoom();
+    /*  Black opens the Game, and the joiner is the Black seat  */
+    emit("move", { number: 1, path: "f6-g5", fromClient: "g" });
+    expect(controller.state().moves).toEqual([]);
+    /*  the roster update seats the joiner as Black  */
+    emit("peer-joined", {
+      players: [
+        { clientId: "w", playerName: "White" },
+        { clientId: "g", playerName: "Mira" },
+      ],
+      joined: [{ clientId: "g", playerName: "Mira" }],
+      parts: { w: "White", g: "Black" },
+    });
+    emit("move", { number: 1, path: "f6-g5", fromClient: "g" });
+    expect(controller.state().moves).toEqual(["f6-g5"]);
+  });
+
   test("discards a remote Move of the wrong Color, a stale number, or an illegal Path", async () => {
     const { controller, network } = setup("White");
     await network.createRoom();
