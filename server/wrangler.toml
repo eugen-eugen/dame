@@ -4,7 +4,7 @@ compatibility_date = "2026-07-14"
 
 [[durable_objects.bindings]]
 name = "GAME_ROOM"
-class_name = "GameRoom"
+class_name = "dameRooms"
 
 [[migrations]]
 tag = "v1"

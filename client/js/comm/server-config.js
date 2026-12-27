@@ -2,7 +2,7 @@
     connects to -- the dev default, overridable by the `?server=` URL
     parameter ([[FV.online-adapter]]).  */
 
-const DEFAULT_SERVER_URL = "http://127.0.0.1:8787";
+const DEFAULT_SERVER_URL = "https://dame.jemo-prog.workers.dev";
 
 /*  The Room server URL: the `?server=` parameter wins, else the default.  */
 export function serverUrl(search = window.location.search) {
