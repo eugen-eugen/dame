@@ -8,7 +8,7 @@ class_name = "dameRooms"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["DameRoom"]
+new_sqlite_classes = ["dameRooms"]
 
 # Placeholder id, sufficient for "wrangler dev": create the namespace
 # with "npx wrangler kv namespace create ROOM_REGISTRY" before deploying.
