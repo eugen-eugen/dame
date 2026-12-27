@@ -14,7 +14,7 @@ new_sqlite_classes = ["GameRoom"]
 # with "npx wrangler kv namespace create ROOM_REGISTRY" before deploying.
 [[kv_namespaces]]
 binding = "ROOM_REGISTRY"
-id = "00000000000000000000000000000000"
+id = "2bed26b2bcb44dd49df0cbd6fca268c6"
 
 [observability.logs]
 enabled = true
