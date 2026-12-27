@@ -59,16 +59,16 @@ export function createGameController({ mode = "Local", position = null } = {}) {
     };
   }
 
-  /*  Sets up the initial Position for a new Local Game, abandoning an
-      unfinished one first.  */
-  function newGame() {
+  /*  Sets up the initial Position for a new Local Game in the given
+      variant, abandoning an unfinished one first.  */
+  function newGame(variant = "English") {
     if (game.status === "InProgress") emit("abandon", state());
     game = {
       mode,
       status: "InProgress",
       result: null,
       drawOfferedBy: null,
-      position: createInitialPosition(),
+      position: createInitialPosition(variant),
       moves: [],
       selected: null,
       pending: null,

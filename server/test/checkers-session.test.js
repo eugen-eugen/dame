@@ -136,3 +136,39 @@ test("Full state and config changes are ignored", () => {
     state: { moves: [], parts: { a: "White" } },
   });
 });
+
+test("A Russian Room Stamps the Variant", () => {
+  const session = store.createSession({ clientId: "host-1", variant: "Russian" });
+  assert.deepEqual(session.state, {
+    moves: [],
+    parts: { "host-1": "White" },
+    variant: "Russian",
+  });
+  assert.equal(join(session, "host-1").game.position.variant, "Russian");
+  const english = store.createSession({ clientId: "host-1" });
+  assert.equal(join(english, "host-1").game.position.variant, "English");
+});
+
+test("Moves Follow the Room Variant", () => {
+  const play = (session, clientId, path) =>
+    store.applyMove(session, {
+      clientId,
+      number: session.state.moves.length + 1,
+      path,
+    });
+  /*  The last Move steps a Man backward -- a Russian-legal reply
+      only; the two before it are the same opening in both variants.  */
+  const sequence = [
+    ["guest-1", "b6-a5"],
+    ["host-1", "a3-b4"],
+    ["guest-1", "a5-b6"],
+  ];
+  const playSequence = (session) => {
+    join(session, "host-1");
+    join(session, "guest-1");
+    for (const [clientId, path] of sequence) play(session, clientId, path);
+    return session;
+  };
+  assert.equal(playSequence(store.createSession({ clientId: "host-1", variant: "Russian" })).state.moves.length, 3);
+  assert.equal(playSequence(store.createSession({ clientId: "host-1" })).state.moves.length, 2);
+});

@@ -54,6 +54,18 @@ describe("Local Persistence", () => {
     expect(loadGame()).toEqual(game);
   });
 
+  test("keeps the variant of a Russian Game across the reload", () => {
+    stubStorage();
+    const game = {
+      position: { colorToMove: "Black", pieces: [], variant: "Russian" },
+      moves: ["b6-a5"],
+      status: "InProgress",
+      result: null,
+    };
+    saveGame(game);
+    expect(loadGame()).toEqual(game);
+  });
+
   test("discards a malformed stored Game with a console warning", () => {
     const store = stubStorage();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

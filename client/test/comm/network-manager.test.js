@@ -100,6 +100,17 @@ describe("Online adapter Room flow", () => {
     expect(controller.state().moves).toEqual([]);
   });
 
+  test("forwards the Room config of the variant to the creation", async () => {
+    const { network } = setup("Black");
+    let config = null;
+    __state.createRoomImpl = async (cfg) => {
+      config = cfg;
+      return initPayload("Black");
+    };
+    await network.createRoom({ variant: "Russian" });
+    expect(config).toEqual({ variant: "Russian" });
+  });
+
   test("propagates a failed join of an unavailable Room", async () => {
     const { network } = setup();
     await expect(network.joinRoom("gone")).rejects.toThrow("Room not found");

@@ -12,6 +12,13 @@
     <p id="presence" class="status" hidden></p>
     <section id="board" class="board" aria-label="Board"></section>
     <div id="controls" class="controls">
+      <label class="variant">
+        <span data-i18n="control.variant">Variant</span>
+        <select id="variantSelect">
+          <option value="English" data-i18n="variant.english">English draughts</option>
+          <option value="Russian" data-i18n="variant.russian">Russian draughts</option>
+        </select>
+      </label>
       <button id="newGameButton" type="button" data-i18n="control.newGame">New game</button>
       <button id="onlineButton" type="button" data-i18n="control.online">Online game</button>
       <button id="offerDrawButton" type="button" data-i18n="control.offerDraw" hidden>Offer draw</button>

@@ -129,6 +129,14 @@ describe("Game Controller game end", () => {
     expect(state.status).toBe("InProgress");
     expect(state.moves).toEqual([]);
   });
+
+  test("starts a new Game in the requested variant", () => {
+    const controller = game();
+    controller.newGame("Russian");
+    expect(controller.state().position.variant).toBe("Russian");
+    controller.newGame();
+    expect(controller.state().position.variant).toBe("English");
+  });
 });
 
 describe("Game Controller resume", () => {

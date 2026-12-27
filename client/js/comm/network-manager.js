@@ -139,9 +139,10 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
   roomClient.on("peer-left", presence);
 
   /*  Creates or joins a Room and adopts its init_state payload, so a
-      Game in progress is seeded into the controller.  */
-  async function createRoom() {
-    const init = await roomClient.createRoom({});
+      Game in progress is seeded into the controller.  The Room config
+      (e.g. the Game variant) is forwarded to the server.  */
+  async function createRoom(config = {}) {
+    const init = await roomClient.createRoom(config);
     adopt(init);
     return roomClient.roomId;
   }

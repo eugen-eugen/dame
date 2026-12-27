@@ -11,9 +11,10 @@ import {
     seeded as White at room creation -- and a received Move reaches the
     stored Game only when the shared Rule Engine accepts it.  */
 
-/*  Replays the stored Move Paths over the initial Position.  */
+/*  Replays the stored Move Paths over the initial Position of the
+    Room variant.  */
 function positionOf(state) {
-  let position = createInitialPosition();
+  let position = createInitialPosition(state.variant);
   for (const path of state.moves) {
     position = applyRuleMove(position, path);
   }
@@ -26,7 +27,10 @@ export const checkersSessionStore = createSessionStore({
     if (options.clientId) {
       parts[options.clientId] = "White";
     }
-    return { config: { ...options }, state: { moves: [], parts } };
+    const state = { moves: [], parts };
+    /*  the Room variant, absent meaning the English draughts  */
+    if (options.variant === "Russian") state.variant = "Russian";
+    return { config: { ...options }, state };
   },
 
   applyMove(session, data = {}) {

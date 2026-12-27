@@ -117,7 +117,8 @@ body {
 .controls button:hover {
   background: #4a4641;
 }
-.controls .language {
+.controls .language,
+.controls .variant {
   display: flex;
   align-items: center;
   gap: 0.4rem;

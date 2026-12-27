@@ -27,6 +27,11 @@ function squaresOf(pos, color) {
   return pos.pieces.filter((piece) => piece.color === color).map((piece) => piece.square);
 }
 
+/*  The same Position in the Russian variant.  */
+function russianPosition(colorToMove, ...pieces) {
+  return { ...position(colorToMove, ...pieces), variant: "Russian" };
+}
+
 /*  The Paths sorted, so the tests do not depend on the generation order.  */
 function sorted(paths) {
   return [...paths].sort();
@@ -151,4 +156,64 @@ test("No Captures and no Result yet", () => {
   const initial = createInitialPosition();
   expect(capturingPieces(initial)).toEqual([]);
   expect(result(initial)).toBeNull();
+});
+
+test("The Variant Stamps the Position", () => {
+  expect(createInitialPosition().variant).toBe("English");
+  expect(createInitialPosition("Russian").variant).toBe("Russian");
+  expect(createInitialPosition("Nonsense").variant).toBe("English");
+  const after = applyMove(createInitialPosition("Russian"), "f6-g5");
+  expect(after.variant).toBe("Russian");
+  expect(after.colorToMove).toBe("White");
+});
+
+test("A Russian Man Steps in All Four Directions", () => {
+  const pos = russianPosition("White", ["W", "d4"]);
+  expect(sorted(legalMoves(pos))).toEqual(["d4-c3", "d4-c5", "d4-e3", "d4-e5"]);
+});
+
+test("A Russian Man Captures Forward Only", () => {
+  const pos = russianPosition("White", ["W", "d4"], ["B", "c5"], ["B", "c3"]);
+  expect(sorted(legalMoves(pos))).toEqual(["d4xb6"]);
+});
+
+test("A Russian King Slides Along the Diagonals", () => {
+  const pos = russianPosition("White", ["WK", "e4"]);
+  expect(sorted(legalMoves(pos))).toEqual([
+    "e4-a8", "e4-b1", "e4-b7", "e4-c2", "e4-c6", "e4-d3", "e4-d5",
+    "e4-f3", "e4-f5", "e4-g2", "e4-g6", "e4-h1", "e4-h7",
+  ]);
+});
+
+test("A Russian King Jumps a Whole Run of Pieces", () => {
+  const pos = russianPosition("White", ["WK", "e4"], ["B", "d5"], ["B", "c6"]);
+  expect(sorted(legalMoves(pos))).toEqual(["e4xa8", "e4xb7"]);
+  const after = applyMove(pos, "e4xb7");
+  expect(after.pieces).toEqual([{ square: "b7", color: "White", kind: "King" }]);
+});
+
+test("A Friendly Piece Blocks the King Run", () => {
+  const pos = russianPosition("White", ["WK", "e4"], ["W", "d5"], ["B", "c6"]);
+  /*  the King cannot leap over its own Man -- were the run open, its
+      two-Piece Capture would win the maximal-Capture filter  */
+  expect(sorted(legalMoves(pos))).toEqual(["d5xb7"]);
+});
+
+test("The Russian Maximal Capture Wins", () => {
+  const pos = russianPosition(
+    "White", ["W", "c3"], ["B", "b4"], ["B", "d4"], ["B", "b6"],
+  );
+  expect(sorted(legalMoves(pos))).toEqual(["c3xa5xc7"]);
+});
+
+test("A Russian Man Promoted inside a Capture goes on as a King", () => {
+  const pos = russianPosition("White", ["W", "b6"], ["B", "c7"], ["B", "e7"]);
+  /*  the promoted King leaps e7 and may land on any free Square behind
+      the jumped Piece  */
+  expect(sorted(legalMoves(pos))).toEqual(["b6xd8xf6", "b6xd8xg5", "b6xd8xh4"]);
+  const after = applyMove(pos, "b6xd8xf6");
+  expect(after.pieces).toEqual([{ square: "f6", color: "White", kind: "King" }]);
+  /*  the English variant ends the Capture at the promotion instead  */
+  const english = position("White", ["W", "b6"], ["B", "c7"], ["B", "e7"]);
+  expect(sorted(legalMoves(english))).toEqual(["b6xd8"]);
 });

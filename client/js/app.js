@@ -38,6 +38,7 @@ const board = createBoardView({
 const status = document.getElementById("status");
 const presence = document.getElementById("presence");
 const langSelect = document.getElementById("langSelect");
+const variantSelect = document.getElementById("variantSelect");
 const resultText = document.getElementById("resultText");
 const roomText = document.getElementById("roomText");
 const resultDialog = document.getElementById("resultDialog");
@@ -108,7 +109,7 @@ function startNewGame() {
     window.location.search = "?online=new";
     return;
   }
-  controller.newGame();
+  controller.newGame(currentVariant());
 }
 
 /*  Shows the opponent presence of the online Game: the Color the player
@@ -154,7 +155,7 @@ document.getElementById("resumeResumeButton").addEventListener("click", () => {
 document.getElementById("resumeNewButton").addEventListener("click", () => {
   resumeDialog.close();
   clearGame();
-  controller.newGame();
+  controller.newGame(currentVariant());
 });
 document.getElementById("roomLocalButton").addEventListener("click", () => {
   roomDialog.close();
@@ -163,6 +164,29 @@ document.getElementById("roomLocalButton").addEventListener("click", () => {
 });
 langSelect.value = currentLanguage();
 langSelect.addEventListener("change", () => setLanguage(langSelect.value));
+
+/*  The Game variant of the control bar, remembered across sessions and
+    passed on to every fresh Game or Room; an absent choice reads as the
+    English draughts.  */
+const VARIANT_KEY = "checkers.variant.v1";
+function loadVariant() {
+  try {
+    return localStorage.getItem(VARIANT_KEY) === "Russian" ? "Russian" : "English";
+  } catch {
+    return "English";
+  }
+}
+function currentVariant() {
+  return variantSelect.value === "Russian" ? "Russian" : "English";
+}
+variantSelect.value = loadVariant();
+variantSelect.addEventListener("change", () => {
+  try {
+    localStorage.setItem(VARIANT_KEY, variantSelect.value);
+  } catch {
+    /*  a private browsing mode may not allow storage  */
+  }
+});
 
 controller.on("change", render);
 /*  The dynamic texts re-render in the new language; the static ones are
@@ -188,12 +212,12 @@ const savedGame = roomId ? null : loadGame();
 if (savedGame) {
   resumeDialog.showModal();
 } else {
-  controller.newGame();
+  controller.newGame(currentVariant());
 }
 
 if (roomId === "new") {
   network
-    .createRoom()
+    .createRoom({ variant: currentVariant() })
     .then((created) => onlineDialog.show(created, network.listRooms))
     .catch((error) => console.warn("checkers: the Room could not be created", error));
 } else if (roomId) {
