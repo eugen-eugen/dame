@@ -5,6 +5,6 @@
 /*  The Room id of the `?online=` parameter, or null when the page was
     not opened through a Room link.  */
 export function parseOnlineRoom(search = window.location.search) {
-  const roomId = new URLSearchParams(search).get("online");
-  return roomId || null;
+   const roomId = new URLSearchParams(search).get("online");
+   return roomId || null;
 }

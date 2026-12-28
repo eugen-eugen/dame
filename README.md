@@ -21,6 +21,17 @@ server imports it through a relative path, so client and server judge every move
 ---
 ## Getting Started
 
+### JavaScript formatting
+
+From the repository root, run `npm install` once, then `npm run format` to format JavaScript
+and `npm run lint` to check the 120-character line limit and braces on `if` bodies. Prettier's
+120-character print width is a target, so lines that remain too long must be shortened manually.
+ESLint reports missing braces, which must also be added manually.
+Existing JavaScript may need these fixes before `npm run lint` passes.
+
+In VS Code, install the recommended Prettier and ESLint extensions to format JavaScript with
+the project configuration and see lint violations in the editor.
+
 ### Client
 
 ```bash

@@ -12,172 +12,166 @@ const CLIENT_ID_PREFIX = "checkers.clientId.v1.";
 const ROOM_TTL_MS = 3600_000;
 
 export function createNetworkManager({ controller, onInit = null, onPresence = null }) {
-  const clientId = getClientId({ storageKeyPrefix: CLIENT_ID_PREFIX });
-  const roomClient = createRoomClient({ serverUrl: serverUrl(), getClientId: () => clientId });
+   const clientId = getClientId({ storageKeyPrefix: CLIENT_ID_PREFIX });
+   const roomClient = createRoomClient({ serverUrl: serverUrl(), getClientId: () => clientId });
 
-  /*  the part assignments of the Room, the own Color (null while a
+   /*  the part assignments of the Room, the own Color (null while a
       Spectator or not yet joined), the number of Moves already sent,
       the status before the last change, and the flag suppressing the
       echo of a remotely applied Move  */
-  let parts = {};
-  let ownColor = null;
-  let sentCount = 0;
-  let lastStatus = "Created";
-  let applyingRemote = false;
+   let parts = {};
+   let ownColor = null;
+   let sentCount = 0;
+   let lastStatus = "Created";
+   let applyingRemote = false;
 
-  /*  Adopts the init_state payload: the parts and the own Color, and
+   /*  Adopts the init_state payload: the parts and the own Color, and
       seeds the stored Game into the controller.  */
-  function adopt(init) {
-    parts = init.parts && typeof init.parts === "object" ? init.parts : {};
-    ownColor = init.part === "White" || init.part === "Black" ? init.part : null;
-    const game = init.game ?? { moves: [], status: "Ongoing", result: null };
-    sentCount = Array.isArray(game.moves) ? game.moves.length : 0;
-    lastStatus = game.status === "Finished" ? "Finished" : "InProgress";
-    controller.resume({
-      position: game.position ?? null,
-      moves: game.moves ?? [],
-      status: lastStatus,
-      result: game.result ?? null,
-    });
-    if (onInit) onInit();
-  }
+   function adopt(init) {
+      parts = init.parts && typeof init.parts === "object" ? init.parts : {};
+      ownColor = init.part === "White" || init.part === "Black" ? init.part : null;
+      const game = init.game ?? { moves: [], status: "Ongoing", result: null };
+      sentCount = Array.isArray(game.moves) ? game.moves.length : 0;
+      lastStatus = game.status === "Finished" ? "Finished" : "InProgress";
+      controller.resume({
+         position: game.position ?? null,
+         moves: game.moves ?? [],
+         status: lastStatus,
+         result: game.result ?? null,
+      });
+      if (onInit) onInit();
+   }
 
-  /*  Forwards the locally performed Moves and the Draw/Resign actions of
+   /*  Forwards the locally performed Moves and the Draw/Resign actions of
       the local person to the Room, suppressing the echo of a remotely
       applied one.  */
-  controller.on("change", () => {
-    const state = controller.state();
-    if (applyingRemote) {
-      applyingRemote = false;
+   controller.on("change", () => {
+      const state = controller.state();
+      if (applyingRemote) {
+         applyingRemote = false;
+         sentCount = state.moves.length;
+         lastStatus = state.status;
+         return;
+      }
+      const hadNewMoves = state.moves.length > sentCount;
+      let number = sentCount;
+      for (const path of state.moves.slice(sentCount)) {
+         roomClient.sendMove({ clientId, number: ++number, path });
+      }
       sentCount = state.moves.length;
+      if (state.status === "DrawOffered" && lastStatus === "InProgress") {
+         roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "offer-draw" });
+      } else if (state.status === "Finished" && lastStatus === "DrawOffered") {
+         roomClient.sendMove({
+            clientId,
+            number: state.moves.length + 1,
+            kind: "answer-draw",
+            accept: state.result === "Draw",
+         });
+      } else if (state.status === "InProgress" && lastStatus === "DrawOffered") {
+         /*  the local person declined the Draw Offer  */
+         roomClient.sendMove({
+            clientId,
+            number: state.moves.length + 1,
+            kind: "answer-draw",
+            accept: false,
+         });
+      } else if (state.status === "Finished" && lastStatus === "InProgress" && !hadNewMoves) {
+         /*  a finish without a new Move is a Resignation  */
+         roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "resign" });
+      }
       lastStatus = state.status;
-      return;
-    }
-    const hadNewMoves = state.moves.length > sentCount;
-    let number = sentCount;
-    for (const path of state.moves.slice(sentCount)) {
-      roomClient.sendMove({ clientId, number: ++number, path });
-    }
-    sentCount = state.moves.length;
-    if (state.status === "DrawOffered" && lastStatus === "InProgress") {
-      roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "offer-draw" });
-    } else if (state.status === "Finished" && lastStatus === "DrawOffered") {
-      roomClient.sendMove({
-        clientId,
-        number: state.moves.length + 1,
-        kind: "answer-draw",
-        accept: state.result === "Draw",
-      });
-    } else if (state.status === "InProgress" && lastStatus === "DrawOffered") {
-      /*  the local person declined the Draw Offer  */
-      roomClient.sendMove({
-        clientId,
-        number: state.moves.length + 1,
-        kind: "answer-draw",
-        accept: false,
-      });
-    } else if (
-      state.status === "Finished" &&
-      lastStatus === "InProgress" &&
-      !hadNewMoves
-    ) {
-      /*  a finish without a new Move is a Resignation  */
-      roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "resign" });
-    }
-    lastStatus = state.status;
-  });
+   });
 
-  /*  Applies a received `move` only when it is authorized and legal: the
+   /*  Applies a received `move` only when it is authorized and legal: the
       sender owns the Color to move according to the parts, the number is
       the next one, and the Rule Engine accepts a plain Move; the kind
       Messages carry the Draw Offer, its answer, or a Resignation.  */
-  roomClient.on("move", (data) => {
-    const state = controller.state();
-    if (!data || typeof data !== "object" || !state.position) return;
-    if (data.number !== state.moves.length + 1) return;
-    const color = parts[data.fromClient];
-    if (color !== "White" && color !== "Black") return;
-    let apply = null;
-    if (data.kind === "offer-draw") {
-      if (state.status === "InProgress" && color === state.position.colorToMove) {
-        apply = () => controller.offerDraw();
+   roomClient.on("move", (data) => {
+      const state = controller.state();
+      if (!data || typeof data !== "object" || !state.position) return;
+      if (data.number !== state.moves.length + 1) return;
+      const color = parts[data.fromClient];
+      if (color !== "White" && color !== "Black") return;
+      let apply = null;
+      if (data.kind === "offer-draw") {
+         if (state.status === "InProgress" && color === state.position.colorToMove) {
+            apply = () => controller.offerDraw();
+         }
+      } else if (data.kind === "answer-draw") {
+         if (state.status === "DrawOffered" && color !== state.drawOfferedBy) {
+            apply = () => controller.answerDraw(data.accept === true);
+         }
+      } else if (data.kind === "resign") {
+         if (state.status === "InProgress" && color === state.position.colorToMove) {
+            apply = () => controller.resign();
+         }
+      } else if (
+         state.status === "InProgress" &&
+         color === state.position.colorToMove &&
+         rulesFor(state.position.variant).isLegalMove(state.position, data.path, color)
+      ) {
+         apply = () => controller.move(data.path);
       }
-    } else if (data.kind === "answer-draw") {
-      if (state.status === "DrawOffered" && color !== state.drawOfferedBy) {
-        apply = () => controller.answerDraw(data.accept === true);
+      if (apply) {
+         applyingRemote = true;
+         apply();
       }
-    } else if (data.kind === "resign") {
-      if (state.status === "InProgress" && color === state.position.colorToMove) {
-        apply = () => controller.resign();
-      }
-    } else if (
-      state.status === "InProgress" &&
-      color === state.position.colorToMove &&
-      rulesFor(state.position.variant).isLegalMove(state.position, data.path, color)
-    ) {
-      apply = () => controller.move(data.path);
-    }
-    if (apply) {
-      applyingRemote = true;
-      apply();
-    }
-  });
+   });
 
-  const presence = () => {
-    if (onPresence) onPresence();
-  };
-  roomClient.on("player-count", presence);
-  /*  A joiner that arrived after our own init_state comes with the
+   const presence = () => {
+      if (onPresence) onPresence();
+   };
+   roomClient.on("player-count", presence);
+   /*  A joiner that arrived after our own init_state comes with the
       session presence payload (the part assignments) in the roster
       update, so its Moves stay authorized.  */
-  roomClient.on("peer-joined", (data) => {
-    if (data && data.presence && typeof data.presence === "object") {
-      parts = { ...parts, ...data.presence };
-    }
-    presence();
-  });
-  roomClient.on("peer-left", presence);
+   roomClient.on("peer-joined", (data) => {
+      if (data && data.presence && typeof data.presence === "object") {
+         parts = { ...parts, ...data.presence };
+      }
+      presence();
+   });
+   roomClient.on("peer-left", presence);
 
-  /*  Creates or joins a Room and adopts its init_state payload, so a
+   /*  Creates or joins a Room and adopts its init_state payload, so a
       Game in progress is seeded into the controller.  The Room config
       (e.g. the Game variant) is forwarded to the server.  */
-  async function createRoom(config = {}) {
-    const init = await roomClient.createRoom(config);
-    adopt(init);
-    return roomClient.roomId;
-  }
+   async function createRoom(config = {}) {
+      const init = await roomClient.createRoom(config);
+      adopt(init);
+      return roomClient.roomId;
+   }
 
-  async function joinRoom(roomId) {
-    const init = await roomClient.joinRoom(roomId);
-    adopt(init);
-    return roomClient.roomId;
-  }
+   async function joinRoom(roomId) {
+      const init = await roomClient.joinRoom(roomId);
+      adopt(init);
+      return roomClient.roomId;
+   }
 
-  /*  The own Rooms that have not expired yet.  */
-  async function listRooms() {
-    const rooms = await fetchRecentRooms({ serverUrl: serverUrl(), getClientId: () => clientId });
-    const now = Date.now();
-    return rooms.filter(
-      (room) => room && room.roomId && now - (room.createdAt ?? 0) <= ROOM_TTL_MS
-    );
-  }
+   /*  The own Rooms that have not expired yet.  */
+   async function listRooms() {
+      const rooms = await fetchRecentRooms({ serverUrl: serverUrl(), getClientId: () => clientId });
+      const now = Date.now();
+      return rooms.filter((room) => room && room.roomId && now - (room.createdAt ?? 0) <= ROOM_TTL_MS);
+   }
 
-  /*  True when the local person may play: a Local Game always, an online
+   /*  True when the local person may play: a Local Game always, an online
       Game only for the seated Color while it is that Color's turn.  */
-  function canPlay() {
-    const state = controller.state();
-    if (state.mode !== "Online") return true;
-    return ownColor !== null && ownColor === state.position?.colorToMove;
-  }
+   function canPlay() {
+      const state = controller.state();
+      if (state.mode !== "Online") return true;
+      return ownColor !== null && ownColor === state.position?.colorToMove;
+   }
 
-  return {
-    createRoom,
-    joinRoom,
-    listRooms,
-    canPlay,
-    playerCount: () => roomClient.playerCount,
-    get ownColor() {
-      return ownColor;
-    },
-  };
+   return {
+      createRoom,
+      joinRoom,
+      listRooms,
+      canPlay,
+      playerCount: () => roomClient.playerCount,
+      get ownColor() {
+         return ownColor;
+      },
+   };
 }

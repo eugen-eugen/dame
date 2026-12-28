@@ -6,5 +6,5 @@ const DEFAULT_SERVER_URL = "https://dame.jemo-prog.workers.dev";
 
 /*  The Room server URL: the `?server=` parameter wins, else the default.  */
 export function serverUrl(search = window.location.search) {
-  return new URLSearchParams(search).get("server") || DEFAULT_SERVER_URL;
+   return new URLSearchParams(search).get("server") || DEFAULT_SERVER_URL;
 }

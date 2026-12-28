@@ -1,0 +1,14 @@
+{
+  "name": "checkers-tooling",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format": "prettier --write client/js client/test client/vite.config.js client/vitest.config.js server/src server/test shared",
+    "lint": "eslint client/js client/test client/vite.config.js client/vitest.config.js server/src server/test shared"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^6.1.1",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3"
+  }
+}

@@ -22,17 +22,17 @@ const roomId = parseOnlineRoom();
 const controller = createGameController({ mode: roomId ? "Online" : "Local" });
 createPersistence(controller);
 const network = createNetworkManager({
-  controller,
-  onInit: () => {
-    board.setFlipped(network.ownColor === "Black");
-    renderPresence();
-  },
-  onPresence: renderPresence,
+   controller,
+   onInit: () => {
+      board.setFlipped(network.ownColor === "Black");
+      renderPresence();
+   },
+   onPresence: renderPresence,
 });
 const board = createBoardView({
-  root: document.getElementById("board"),
-  controller,
-  canPlay: () => network.canPlay(),
+   root: document.getElementById("board"),
+   controller,
+   canPlay: () => network.canPlay(),
 });
 
 const status = document.getElementById("status");
@@ -46,33 +46,33 @@ const resumeDialog = document.getElementById("resumeDialog");
 const helpDialog = document.getElementById("helpDialog");
 const roomDialog = document.getElementById("roomDialog");
 const onlineDialog = createOnlineDialog({
-  dialog: document.getElementById("onlineDialog"),
-  shareInput: document.getElementById("onlineShareLink"),
-  copyButton: document.getElementById("onlineCopyButton"),
-  closeButton: document.getElementById("onlineCloseButton"),
-  roomList: document.getElementById("onlineRoomList"),
-  onRejoin: (room) => {
-    window.location.search = `?online=${room}`;
-  },
+   dialog: document.getElementById("onlineDialog"),
+   shareInput: document.getElementById("onlineShareLink"),
+   copyButton: document.getElementById("onlineCopyButton"),
+   closeButton: document.getElementById("onlineCloseButton"),
+   roomList: document.getElementById("onlineRoomList"),
+   onRejoin: (room) => {
+      window.location.search = `?online=${room}`;
+   },
 });
 
 const RESULT_KEYS = {
-  WhiteWins: "result.whiteWins",
-  BlackWins: "result.blackWins",
-  Draw: "result.draw",
+   WhiteWins: "result.whiteWins",
+   BlackWins: "result.blackWins",
+   Draw: "result.draw",
 };
 
 function colorName(color) {
-  return t(`color.${color.toLowerCase()}`);
+   return t(`color.${color.toLowerCase()}`);
 }
 
 function statusText(state) {
-  if (!state.position) return "";
-  if (state.status === "DrawOffered") {
-    return t("status.drawOffered", { color: colorName(state.drawOfferedBy) });
-  }
-  if (state.status === "Finished") return t(RESULT_KEYS[state.result]);
-  return t("status.toMove", { color: colorName(state.position.colorToMove) });
+   if (!state.position) return "";
+   if (state.status === "DrawOffered") {
+      return t("status.drawOffered", { color: colorName(state.drawOfferedBy) });
+   }
+   if (state.status === "Finished") return t(RESULT_KEYS[state.result]);
+   return t("status.toMove", { color: colorName(state.position.colorToMove) });
 }
 
 /*  Renders the status line and the state-dependent control buttons, and
@@ -81,62 +81,61 @@ function statusText(state) {
     use them: the offer from the Color not to move, the answer from the
     offerer.  */
 function render() {
-  const state = controller.state();
-  status.textContent = statusText(state);
-  const inProgress = state.status === "InProgress";
-  const offered = state.status === "DrawOffered";
-  const online = state.mode === "Online";
-  const ownColor = network.ownColor;
-  const mayOffer =
-    inProgress && (!online || ownColor === state.position?.colorToMove);
-  const mayAnswer = !offered || !online || ownColor !== state.drawOfferedBy;
-  document.getElementById("newGameButton").hidden = online;
-  document.getElementById("onlineButton").disabled = online;
-  document.getElementById("offerDrawButton").hidden = !mayOffer;
-  document.getElementById("resignButton").hidden = !mayOffer;
-  document.getElementById("acceptButton").hidden = !offered || !mayAnswer;
-  document.getElementById("declineButton").hidden = !offered || !mayAnswer;
-  if (state.status === "Finished") {
-    resultText.textContent = t(RESULT_KEYS[state.result]);
-    if (!resultDialog.open) resultDialog.showModal();
-  }
+   const state = controller.state();
+   status.textContent = statusText(state);
+   const inProgress = state.status === "InProgress";
+   const offered = state.status === "DrawOffered";
+   const online = state.mode === "Online";
+   const ownColor = network.ownColor;
+   const mayOffer = inProgress && (!online || ownColor === state.position?.colorToMove);
+   const mayAnswer = !offered || !online || ownColor !== state.drawOfferedBy;
+   document.getElementById("newGameButton").hidden = online;
+   document.getElementById("onlineButton").disabled = online;
+   document.getElementById("offerDrawButton").hidden = !mayOffer;
+   document.getElementById("resignButton").hidden = !mayOffer;
+   document.getElementById("acceptButton").hidden = !offered || !mayAnswer;
+   document.getElementById("declineButton").hidden = !offered || !mayAnswer;
+   if (state.status === "Finished") {
+      resultText.textContent = t(RESULT_KEYS[state.result]);
+      if (!resultDialog.open) resultDialog.showModal();
+   }
 }
 
 /*  Starts a new Game: a Local Game restarts in place, an online Game
     opens a fresh Room, the only coherent restart online.  */
 function startNewGame() {
-  if (controller.state().mode === "Online") {
-    window.location.search = "?online=new";
-    return;
-  }
-  controller.newGame(currentVariant());
+   if (controller.state().mode === "Online") {
+      window.location.search = "?online=new";
+      return;
+   }
+   controller.newGame(currentVariant());
 }
 
 /*  Shows the opponent presence of the online Game: the Color the player
     holds and the number of players seated in the Room, hidden for a
     Local Game.  */
 function renderPresence() {
-  if (controller.state().mode !== "Online") {
-    presence.hidden = true;
-    return;
-  }
-  presence.hidden = false;
-  const colorNames = {
-    White: t("color.white"),
-    Black: t("color.black"),
-    Spectator: t("color.spectator"),
-  };
-  const own = colorNames[network.ownColor];
-  const parts = [
-    own ? t("presence.color", { color: own }) : "",
-    t("presence.players", { count: network.playerCount() }),
-  ];
-  presence.textContent = parts.filter(Boolean).join(" ");
+   if (controller.state().mode !== "Online") {
+      presence.hidden = true;
+      return;
+   }
+   presence.hidden = false;
+   const colorNames = {
+      White: t("color.white"),
+      Black: t("color.black"),
+      Spectator: t("color.spectator"),
+   };
+   const own = colorNames[network.ownColor];
+   const parts = [
+      own ? t("presence.color", { color: own }) : "",
+      t("presence.players", { count: network.playerCount() }),
+   ];
+   presence.textContent = parts.filter(Boolean).join(" ");
 }
 
 document.getElementById("newGameButton").addEventListener("click", startNewGame);
 document.getElementById("onlineButton").addEventListener("click", () => {
-  window.location.search = "?online=new";
+   window.location.search = "?online=new";
 });
 document.getElementById("offerDrawButton").addEventListener("click", () => controller.offerDraw());
 document.getElementById("resignButton").addEventListener("click", () => controller.resign());
@@ -145,22 +144,22 @@ document.getElementById("declineButton").addEventListener("click", () => control
 document.getElementById("helpButton").addEventListener("click", () => helpDialog.showModal());
 document.getElementById("helpCloseButton").addEventListener("click", () => helpDialog.close());
 document.getElementById("resultNewGameButton").addEventListener("click", () => {
-  resultDialog.close();
-  startNewGame();
+   resultDialog.close();
+   startNewGame();
 });
 document.getElementById("resumeResumeButton").addEventListener("click", () => {
-  resumeDialog.close();
-  controller.resume(savedGame);
+   resumeDialog.close();
+   controller.resume(savedGame);
 });
 document.getElementById("resumeNewButton").addEventListener("click", () => {
-  resumeDialog.close();
-  clearGame();
-  controller.newGame(currentVariant());
+   resumeDialog.close();
+   clearGame();
+   controller.newGame(currentVariant());
 });
 document.getElementById("roomLocalButton").addEventListener("click", () => {
-  roomDialog.close();
-  /*  a fresh page without the Room link resumes the Local mode  */
-  window.location.search = "";
+   roomDialog.close();
+   /*  a fresh page without the Room link resumes the Local mode  */
+   window.location.search = "";
 });
 langSelect.value = currentLanguage();
 langSelect.addEventListener("change", () => setLanguage(langSelect.value));
@@ -170,38 +169,38 @@ langSelect.addEventListener("change", () => setLanguage(langSelect.value));
     English draughts.  */
 const VARIANT_KEY = "checkers.variant.v1";
 function loadVariant() {
-  try {
-    return localStorage.getItem(VARIANT_KEY) === "Russian" ? "Russian" : "English";
-  } catch {
-    return "English";
-  }
+   try {
+      return localStorage.getItem(VARIANT_KEY) === "Russian" ? "Russian" : "English";
+   } catch {
+      return "English";
+   }
 }
 function currentVariant() {
-  return variantSelect.value === "Russian" ? "Russian" : "English";
+   return variantSelect.value === "Russian" ? "Russian" : "English";
 }
 variantSelect.value = loadVariant();
 variantSelect.addEventListener("change", () => {
-  try {
-    localStorage.setItem(VARIANT_KEY, variantSelect.value);
-  } catch {
-    /*  a private browsing mode may not allow storage  */
-  }
+   try {
+      localStorage.setItem(VARIANT_KEY, variantSelect.value);
+   } catch {
+      /*  a private browsing mode may not allow storage  */
+   }
 });
 
 controller.on("change", render);
 /*  The dynamic texts re-render in the new language; the static ones are
     swept by the i18n module itself.  */
 onLanguageChange(() => {
-  langSelect.value = currentLanguage();
-  render();
-  renderRoom();
-  renderPresence();
+   langSelect.value = currentLanguage();
+   render();
+   renderRoom();
+   renderPresence();
 });
 
 /*  A Room link whose Room cannot be reached is rejected: the person is
     informed and offered a Local Game instead.  */
 function renderRoom() {
-  if (roomId) roomText.textContent = t("room.text", { room: roomId });
+   if (roomId) roomText.textContent = t("room.text", { room: roomId });
 }
 
 /*  An unfinished Game saved on the device is offered for resuming;
@@ -210,19 +209,19 @@ function renderRoom() {
     joins the Room or rejects an unavailable one.  */
 const savedGame = roomId ? null : loadGame();
 if (savedGame) {
-  resumeDialog.showModal();
+   resumeDialog.showModal();
 } else {
-  controller.newGame(currentVariant());
+   controller.newGame(currentVariant());
 }
 
 if (roomId === "new") {
-  network
-    .createRoom({ variant: currentVariant() })
-    .then((created) => onlineDialog.show(created, network.listRooms))
-    .catch((error) => console.warn("checkers: the Room could not be created", error));
+   network
+      .createRoom({ variant: currentVariant() })
+      .then((created) => onlineDialog.show(created, network.listRooms))
+      .catch((error) => console.warn("checkers: the Room could not be created", error));
 } else if (roomId) {
-  network.joinRoom(roomId).catch(() => {
-    renderRoom();
-    roomDialog.showModal();
-  });
+   network.joinRoom(roomId).catch(() => {
+      renderRoom();
+      roomDialog.showModal();
+   });
 }

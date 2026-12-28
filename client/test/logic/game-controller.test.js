@@ -10,168 +10,168 @@ import { createGameController } from "../../js/logic/game-controller.js";
     [mark, square] pair; the pieces of the other Color are gone, so a
     crafted endgame is easy to set up.  */
 function position(colorToMove, ...pieces) {
-  return {
-    colorToMove,
-    pieces: pieces.map(([mark, square]) => ({
-      square,
-      color: mark.startsWith("W") ? "White" : "Black",
-      kind: mark.endsWith("K") ? "King" : "Man",
-    })),
-  };
+   return {
+      colorToMove,
+      pieces: pieces.map(([mark, square]) => ({
+         square,
+         color: mark.startsWith("W") ? "White" : "Black",
+         kind: mark.endsWith("K") ? "King" : "Man",
+      })),
+   };
 }
 
 /*  A Game ready for a Move, optionally with a crafted Position.  */
 function game(colorToMove = "White", ...pieces) {
-  const controller = createGameController({
-    mode: "Local",
-    position: pieces.length > 0 ? position(colorToMove, ...pieces) : null,
-  });
-  if (pieces.length === 0) controller.newGame();
-  return controller;
+   const controller = createGameController({
+      mode: "Local",
+      position: pieces.length > 0 ? position(colorToMove, ...pieces) : null,
+   });
+   if (pieces.length === 0) controller.newGame();
+   return controller;
 }
 
 describe("Game Controller moves", () => {
-  test("applies a legal move, passes the turn, and records the move", () => {
-    const controller = game();
-    controller.select("f6");
-    controller.move("f6-g5");
-    const state = controller.state();
-    expect(state.status).toBe("InProgress");
-    expect(state.moves).toEqual(["f6-g5"]);
-    expect(state.selected).toBe(null);
-    expect(state.position.colorToMove).toBe("White");
-  });
+   test("applies a legal move, passes the turn, and records the move", () => {
+      const controller = game();
+      controller.select("f6");
+      controller.move("f6-g5");
+      const state = controller.state();
+      expect(state.status).toBe("InProgress");
+      expect(state.moves).toEqual(["f6-g5"]);
+      expect(state.selected).toBe(null);
+      expect(state.position.colorToMove).toBe("White");
+   });
 
-  test("rejects an illegal move, leaving the position unchanged", () => {
-    const controller = game();
-    controller.select("f6");
-    controller.move("f6-g5");
-    const before = controller.state().position;
-    controller.move("d6-e5"); /*  a Black move on White's turn  */
-    const state = controller.state();
-    expect(state.position).toBe(before);
-    expect(state.moves).toEqual(["f6-g5"]);
-  });
+   test("rejects an illegal move, leaving the position unchanged", () => {
+      const controller = game();
+      controller.select("f6");
+      controller.move("f6-g5");
+      const before = controller.state().position;
+      controller.move("d6-e5"); /*  a Black move on White's turn  */
+      const state = controller.state();
+      expect(state.position).toBe(before);
+      expect(state.moves).toEqual(["f6-g5"]);
+   });
 
-  test("enters the multi-jump capture Jump by Jump and finishes it", () => {
-    const controller = game("White", ["W", "e1"], ["B", "f2"], ["B", "f4"], ["W", "h8"]);
-    controller.select("e1");
-    expect(controller.state().targets).toEqual(["e1xg3xe5"]);
-    controller.move("e1xg3"); /*  strict prefix, keeps the capture pending  */
-    const mid = controller.state();
-    expect(mid.pending).toEqual({ path: "e1xg3", square: "g3" });
-    expect(mid.moves).toEqual([]); /*  the partial jump is not a Move yet  */
-    expect(mid.position.colorToMove).toBe("White"); /*  the turn is not passed yet  */
-    expect(mid.position.pieces.some((piece) => piece.square === "f2")).toBe(true);
-    controller.move("e1xg3xe5"); /*  the full path ends the capture  */
-    const end = controller.state();
-    expect(end.pending).toBe(null);
-    expect(end.moves).toEqual(["e1xg3xe5"]);
-    expect(end.position.colorToMove).toBe("Black");
-    expect(end.position.pieces.some((piece) => piece.square === "f2")).toBe(false);
-  });
+   test("enters the multi-jump capture Jump by Jump and finishes it", () => {
+      const controller = game("White", ["W", "e1"], ["B", "f2"], ["B", "f4"], ["W", "h8"]);
+      controller.select("e1");
+      expect(controller.state().targets).toEqual(["e1xg3xe5"]);
+      controller.move("e1xg3"); /*  strict prefix, keeps the capture pending  */
+      const mid = controller.state();
+      expect(mid.pending).toEqual({ path: "e1xg3", square: "g3" });
+      expect(mid.moves).toEqual([]); /*  the partial jump is not a Move yet  */
+      expect(mid.position.colorToMove).toBe("White"); /*  the turn is not passed yet  */
+      expect(mid.position.pieces.some((piece) => piece.square === "f2")).toBe(true);
+      controller.move("e1xg3xe5"); /*  the full path ends the capture  */
+      const end = controller.state();
+      expect(end.pending).toBe(null);
+      expect(end.moves).toEqual(["e1xg3xe5"]);
+      expect(end.position.colorToMove).toBe("Black");
+      expect(end.position.pieces.some((piece) => piece.square === "f2")).toBe(false);
+   });
 });
 
 describe("Game Controller game end", () => {
-  test("ends the game as a win when no piece of the opponent is left", () => {
-    const controller = game("Black", ["W", "a1"], ["B", "b2"], ["B", "c3"], ["B", "h8"]);
-    controller.move("h8-g7"); /*  after it, the White man at a1 is stuck  */
-    const state = controller.state();
-    expect(state.status).toBe("Finished");
-    expect(state.result).toBe("BlackWins");
-  });
+   test("ends the game as a win when no piece of the opponent is left", () => {
+      const controller = game("Black", ["W", "a1"], ["B", "b2"], ["B", "c3"], ["B", "h8"]);
+      controller.move("h8-g7"); /*  after it, the White man at a1 is stuck  */
+      const state = controller.state();
+      expect(state.status).toBe("Finished");
+      expect(state.result).toBe("BlackWins");
+   });
 
-  test("offers and accepts a draw", () => {
-    const controller = game();
-    controller.move("f6-g5");
-    controller.offerDraw();
-    const offered = controller.state();
-    expect(offered.status).toBe("DrawOffered");
-    expect(offered.drawOfferedBy).toBe("White");
-    controller.answerDraw(true);
-    const state = controller.state();
-    expect(state.status).toBe("Finished");
-    expect(state.result).toBe("Draw");
-  });
+   test("offers and accepts a draw", () => {
+      const controller = game();
+      controller.move("f6-g5");
+      controller.offerDraw();
+      const offered = controller.state();
+      expect(offered.status).toBe("DrawOffered");
+      expect(offered.drawOfferedBy).toBe("White");
+      controller.answerDraw(true);
+      const state = controller.state();
+      expect(state.status).toBe("Finished");
+      expect(state.result).toBe("Draw");
+   });
 
-  test("declines a draw and continues play", () => {
-    const controller = game();
-    controller.move("f6-g5");
-    controller.offerDraw();
-    controller.answerDraw(false);
-    const state = controller.state();
-    expect(state.status).toBe("InProgress");
-    expect(state.drawOfferedBy).toBe(null);
-    expect(state.position.colorToMove).toBe("White");
-    controller.move("c3-d4"); /*  play continues  */
-    expect(controller.state().moves).toEqual(["f6-g5", "c3-d4"]);
-  });
+   test("declines a draw and continues play", () => {
+      const controller = game();
+      controller.move("f6-g5");
+      controller.offerDraw();
+      controller.answerDraw(false);
+      const state = controller.state();
+      expect(state.status).toBe("InProgress");
+      expect(state.drawOfferedBy).toBe(null);
+      expect(state.position.colorToMove).toBe("White");
+      controller.move("c3-d4"); /*  play continues  */
+      expect(controller.state().moves).toEqual(["f6-g5", "c3-d4"]);
+   });
 
-  test("resigns the game for the opponent of the color to move", () => {
-    const controller = game();
-    controller.move("f6-g5"); /*  White to move now  */
-    controller.resign();
-    const state = controller.state();
-    expect(state.status).toBe("Finished");
-    expect(state.result).toBe("BlackWins");
-  });
+   test("resigns the game for the opponent of the color to move", () => {
+      const controller = game();
+      controller.move("f6-g5"); /*  White to move now  */
+      controller.resign();
+      const state = controller.state();
+      expect(state.status).toBe("Finished");
+      expect(state.result).toBe("BlackWins");
+   });
 
-  test("abandons an unfinished game when a new game starts", () => {
-    const controller = game();
-    controller.move("f6-g5");
-    const abandoned = [];
-    controller.on("abandon", (state) => abandoned.push(state));
-    controller.newGame();
-    expect(abandoned).toHaveLength(1);
-    expect(abandoned[0].moves).toEqual(["f6-g5"]);
-    expect(abandoned[0].status).toBe("InProgress");
-    const state = controller.state();
-    expect(state.status).toBe("InProgress");
-    expect(state.moves).toEqual([]);
-  });
+   test("abandons an unfinished game when a new game starts", () => {
+      const controller = game();
+      controller.move("f6-g5");
+      const abandoned = [];
+      controller.on("abandon", (state) => abandoned.push(state));
+      controller.newGame();
+      expect(abandoned).toHaveLength(1);
+      expect(abandoned[0].moves).toEqual(["f6-g5"]);
+      expect(abandoned[0].status).toBe("InProgress");
+      const state = controller.state();
+      expect(state.status).toBe("InProgress");
+      expect(state.moves).toEqual([]);
+   });
 
-  test("starts a new Game in the requested variant", () => {
-    const controller = game();
-    controller.newGame("Russian");
-    expect(controller.state().position.variant).toBe("Russian");
-    controller.newGame();
-    expect(controller.state().position.variant).toBe("English");
-  });
+   test("starts a new Game in the requested variant", () => {
+      const controller = game();
+      controller.newGame("Russian");
+      expect(controller.state().position.variant).toBe("Russian");
+      controller.newGame();
+      expect(controller.state().position.variant).toBe("English");
+   });
 });
 
 describe("Game Controller resume", () => {
-  test("injects a saved Game with its status and moves", () => {
-    const controller = game();
-    controller.move("f6-g5");
-    controller.move("c3-d4");
-    const saved = {
-      position: controller.state().position,
-      moves: controller.state().moves,
-      status: "InProgress",
-      result: null,
-    };
-    const reloaded = createGameController({ mode: "Local" });
-    reloaded.resume(saved);
-    const state = reloaded.state();
-    expect(state.status).toBe("InProgress");
-    expect(state.moves).toEqual(["f6-g5", "c3-d4"]);
-    expect(state.position.colorToMove).toBe("Black");
-  });
+   test("injects a saved Game with its status and moves", () => {
+      const controller = game();
+      controller.move("f6-g5");
+      controller.move("c3-d4");
+      const saved = {
+         position: controller.state().position,
+         moves: controller.state().moves,
+         status: "InProgress",
+         result: null,
+      };
+      const reloaded = createGameController({ mode: "Local" });
+      reloaded.resume(saved);
+      const state = reloaded.state();
+      expect(state.status).toBe("InProgress");
+      expect(state.moves).toEqual(["f6-g5", "c3-d4"]);
+      expect(state.position.colorToMove).toBe("Black");
+   });
 
-  test("derives the draw offerer of a DrawOffered saved Game", () => {
-    const controller = game();
-    controller.move("f6-g5"); /*  White to move  */
-    controller.offerDraw();
-    const saved = {
-      position: controller.state().position,
-      moves: controller.state().moves,
-      status: "DrawOffered",
-      result: null,
-    };
-    const reloaded = createGameController({ mode: "Local" });
-    reloaded.resume(saved);
-    const state = reloaded.state();
-    expect(state.status).toBe("DrawOffered");
-    expect(state.drawOfferedBy).toBe("White");
-  });
+   test("derives the draw offerer of a DrawOffered saved Game", () => {
+      const controller = game();
+      controller.move("f6-g5"); /*  White to move  */
+      controller.offerDraw();
+      const saved = {
+         position: controller.state().position,
+         moves: controller.state().moves,
+         status: "DrawOffered",
+         result: null,
+      };
+      const reloaded = createGameController({ mode: "Local" });
+      reloaded.resume(saved);
+      const state = reloaded.state();
+      expect(state.status).toBe("DrawOffered");
+      expect(state.drawOfferedBy).toBe("White");
+   });
 });

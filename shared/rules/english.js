@@ -1,35 +1,43 @@
 import { toFileRank, toSquare } from "../squares.js";
 
-const DIAGONALS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+const DIAGONALS = [
+   [-1, -1],
+   [-1, 1],
+   [1, -1],
+   [1, 1],
+];
 
 function stepDirections(piece) {
-  if (piece.kind === "King") return DIAGONALS;
-  const forward = piece.color === "White" ? 1 : -1;
-  return [[-1, forward], [1, forward]];
+   if (piece.kind === "King") return DIAGONALS;
+   const forward = piece.color === "White" ? 1 : -1;
+   return [
+      [-1, forward],
+      [1, forward],
+   ];
 }
 
 function jumpsFrom(board, piece, square, jumped) {
-  const { file, rank } = toFileRank(square);
-  const jumps = [];
-  for (const [df, dr] of stepDirections(piece)) {
-    const landFile = file + 2 * df;
-    const landRank = rank + 2 * dr;
-    if (landFile < 1 || landFile > 8 || landRank < 1 || landRank > 8) continue;
-    const over = toSquare(file + df, rank + dr);
-    const target = toSquare(landFile, landRank);
-    const victim = board.get(over);
-    if (!victim || victim.color === piece.color || jumped.has(over)) continue;
-    if (board.has(target)) continue;
-    jumps.push({ over, target });
-  }
-  return jumps;
+   const { file, rank } = toFileRank(square);
+   const jumps = [];
+   for (const [df, dr] of stepDirections(piece)) {
+      const landFile = file + 2 * df;
+      const landRank = rank + 2 * dr;
+      if (landFile < 1 || landFile > 8 || landRank < 1 || landRank > 8) continue;
+      const over = toSquare(file + df, rank + dr);
+      const target = toSquare(landFile, landRank);
+      const victim = board.get(over);
+      if (!victim || victim.color === piece.color || jumped.has(over)) continue;
+      if (board.has(target)) continue;
+      jumps.push({ over, target });
+   }
+   return jumps;
 }
 
 export const englishRules = {
-  variant: "English",
-  stepDirections,
-  slides: () => false,
-  jumpsFrom,
-  maximalCapture: false,
-  promoteDuringCapture: false,
+   variant: "English",
+   stepDirections,
+   slides: () => false,
+   jumpsFrom,
+   maximalCapture: false,
+   promoteDuringCapture: false,
 };

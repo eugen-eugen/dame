@@ -9,59 +9,59 @@ import { createBoardView } from "../../js/ui/board-view.js";
 /*  Mounts a fresh Local Game into the document and returns the pieces
     needed to drive it.  */
 function mount() {
-  document.body.innerHTML = '<section id="board" class="board"></section>';
-  const root = document.getElementById("board");
-  const controller = createGameController({ mode: "Local" });
-  const view = createBoardView({ root, controller });
-  controller.newGame();
-  return { root, controller, view };
+   document.body.innerHTML = '<section id="board" class="board"></section>';
+   const root = document.getElementById("board");
+   const controller = createGameController({ mode: "Local" });
+   const view = createBoardView({ root, controller });
+   controller.newGame();
+   return { root, controller, view };
 }
 
 describe("Board View grid", () => {
-  test("renders 64 squares and the initial 24 pieces", () => {
-    const { root } = mount();
-    expect(root.querySelectorAll("[data-square]")).toHaveLength(64);
-    expect(root.querySelectorAll(".piece")).toHaveLength(24);
-    expect(root.querySelector('[data-square="a1"]').classList.contains("dark")).toBe(true);
-  });
+   test("renders 64 squares and the initial 24 pieces", () => {
+      const { root } = mount();
+      expect(root.querySelectorAll("[data-square]")).toHaveLength(64);
+      expect(root.querySelectorAll(".piece")).toHaveLength(24);
+      expect(root.querySelector('[data-square="a1"]').classList.contains("dark")).toBe(true);
+   });
 });
 
 describe("Board View interaction", () => {
-  test("highlights the legal targets of a selected piece", () => {
-    const { root } = mount();
-    root.querySelector('[data-square="b6"]').click();
-    const targets = [...root.querySelectorAll(".target")].map((cell) => cell.dataset.square);
-    expect(targets.sort()).toEqual(["a5", "c5"]);
-  });
+   test("highlights the legal targets of a selected piece", () => {
+      const { root } = mount();
+      root.querySelector('[data-square="b6"]').click();
+      const targets = [...root.querySelectorAll(".target")].map((cell) => cell.dataset.square);
+      expect(targets.sort()).toEqual(["a5", "c5"]);
+   });
 
-  test("performs a tap-tap move through the controller", () => {
-    const { root, controller } = mount();
-    root.querySelector('[data-square="b6"]').click();
-    root.querySelector('[data-square="a5"]').click();
-    expect(controller.state().moves).toEqual(["b6-a5"]);
-    expect(controller.state().position.colorToMove).toBe("White");
-  });
+   test("performs a tap-tap move through the controller", () => {
+      const { root, controller } = mount();
+      root.querySelector('[data-square="b6"]').click();
+      root.querySelector('[data-square="a5"]').click();
+      expect(controller.state().moves).toEqual(["b6-a5"]);
+      expect(controller.state().position.colorToMove).toBe("White");
+   });
 });
 
 describe("Board View orientation and gating", () => {
-  test("setFlipped reorients the grid to the other Color at the bottom", () => {
-    const { root, view } = mount();
-    const firstSquare = () => root.querySelector("[data-square]").dataset.square;
-    expect(firstSquare()).toBe("a8");
-    view.setFlipped(true);
-    expect(firstSquare()).toBe("h1");
-    view.setFlipped(false);
-    expect(firstSquare()).toBe("a8");
-  });
+   test("setFlipped reorients the grid to the other Color at the bottom", () => {
+      const { root, view } = mount();
+      const firstSquare = () => root.querySelector("[data-square]").dataset.square;
+      expect(firstSquare()).toBe("a8");
+      view.setFlipped(true);
+      expect(firstSquare()).toBe("h1");
+      view.setFlipped(false);
+      expect(firstSquare()).toBe("a8");
+   });
 
-  test("gates the input by the canPlay predicate", () => {
-    document.body.innerHTML = '<section id="board" class="board"></section>';
-    const root = document.getElementById("board");
-    const controller = createGameController({ mode: "Local" });
-    createBoardView({ root, controller, canPlay: () => false });
-    controller.newGame();
-    root.querySelector('[data-square="b6"]').click();
-    expect(controller.state().selected).toBe(null);
-    expect(root.querySelectorAll(".target")).toHaveLength(0);
-  });
+   test("gates the input by the canPlay predicate", () => {
+      document.body.innerHTML = '<section id="board" class="board"></section>';
+      const root = document.getElementById("board");
+      const controller = createGameController({ mode: "Local" });
+      createBoardView({ root, controller, canPlay: () => false });
+      controller.newGame();
+      root.querySelector('[data-square="b6"]').click();
+      expect(controller.state().selected).toBe(null);
+      expect(root.querySelectorAll(".target")).toHaveLength(0);
+   });
 });

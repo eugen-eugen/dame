@@ -6,11 +6,11 @@ import { describe, expect, test } from "vitest";
 import { serverUrl } from "../../js/comm/server-config.js";
 
 describe("Server configuration", () => {
-  test("defaults to the production server", () => {
-    expect(serverUrl("")).toBe("https://dame.jemo-prog.workers.dev");
-  });
+   test("defaults to the production server", () => {
+      expect(serverUrl("")).toBe("https://dame.jemo-prog.workers.dev");
+   });
 
-  test("the ?server= parameter overrides the default", () => {
-    expect(serverUrl("?server=https://checkers.example")).toBe("https://checkers.example");
-  });
+   test("the ?server= parameter overrides the default", () => {
+      expect(serverUrl("?server=https://checkers.example")).toBe("https://checkers.example");
+   });
 });
