@@ -5,6 +5,17 @@ import { test } from "node:test";
 /*  "multiplay/server" imports "cloudflare:workers", which only exists
     inside a Worker runtime  */
 const hooks = registerHooks({
+   /**
+    * Module-resolve hook: stubs the "cloudflare:workers" import, which only
+    * exists inside a Worker runtime, so the store can be loaded under
+    * `node --test`.
+    *
+    * @param {string} specifier - the module specifier being resolved
+    * @param {Object} context - the resolution context
+    * @param {Function} nextResolve - the default resolve function
+    * @returns {Object|undefined} a stub module for "cloudflare:workers",
+    *    otherwise the default resolution
+    */
    resolve(specifier, context, nextResolve) {
       if (specifier === "cloudflare:workers") {
          return {
@@ -18,7 +29,13 @@ const hooks = registerHooks({
 const { checkersSessionStore: store } = await import("../src/shared/checkers-session.js");
 hooks.deregister();
 
-/*  Sends a join as the multiplay worker does on a WebSocket upgrade.  */
+/**
+ * Sends a join as the multiplay worker does on a WebSocket upgrade.
+ *
+ * @param {Object} session - the room session
+ * @param {string} clientId - the joining client id
+ * @returns {Object} the init_state payload for the joiner
+ */
 function join(session, clientId) {
    return store.createInitState(session, { clientId });
 }
@@ -150,6 +167,14 @@ test("A Russian Room Stamps the Variant", () => {
 });
 
 test("Moves Follow the Room Variant", () => {
+   /**
+    * Plays one Move for the given client as the next sequential number.
+    *
+    * @param {Object} session - the room session
+    * @param {string} clientId - the moving client id
+    * @param {string} path - the Move Path
+    * @returns {void}
+    */
    const play = (session, clientId, path) =>
       store.applyMove(session, {
          clientId,
@@ -165,6 +190,12 @@ test("Moves Follow the Room Variant", () => {
       ["host-1", "c3-b4"],
       ["guest-1", "a3xc5"],
    ];
+   /**
+    * Joins the two clients and plays the whole test sequence of Moves.
+    *
+    * @param {Object} session - the room session
+    * @returns {Object} the session after the sequence
+    */
    const playSequence = (session) => {
       join(session, "host-1");
       join(session, "guest-1");
