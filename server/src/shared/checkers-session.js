@@ -1,10 +1,5 @@
 import { createSessionStore } from "multiplay/server";
-import {
-  applyMove as applyRuleMove,
-  createInitialPosition,
-  isLegalMove,
-  result,
-} from "../../../shared/rules.js";
+import { rulesFor } from "../../../shared/rules.js";
 
 /*  The checkers session store ([[FV.session-store]]): the session state
     holds the stored Moves as Paths plus the part assignments -- the host
@@ -14,9 +9,10 @@ import {
 /*  Replays the stored Move Paths over the initial Position of the
     Room variant.  */
 function positionOf(state) {
-  let position = createInitialPosition(state.variant);
+  const rules = rulesFor(state.variant);
+  let position = rules.createInitialPosition();
   for (const path of state.moves) {
-    position = applyRuleMove(position, path);
+    position = rules.applyMove(position, path);
   }
   return position;
 }
@@ -41,7 +37,7 @@ export const checkersSessionStore = createSessionStore({
     if (color !== "White" && color !== "Black") return;
     const position = positionOf(state);
     if (color !== position.colorToMove) return;
-    if (!isLegalMove(position, data.path, color)) return;
+    if (!rulesFor(position.variant).isLegalMove(position, data.path, color)) return;
     state.moves.push(data.path);
   },
 
@@ -58,7 +54,7 @@ export const checkersSessionStore = createSessionStore({
         Object.values(state.parts).includes("Black") ? "Spectator" : "Black";
     }
     const position = positionOf(state);
-    const outcome = result(position);
+    const outcome = rulesFor(position.variant).result(position);
     return {
       roomId: context.roomId ?? null,
       clientId: context.clientId ?? null,

@@ -4,14 +4,7 @@
     change events, and resumes saved Games, so rendering and transport
     stay independent of the game state ([[FV.game-controller]]).  */
 
-import {
-  applyMove,
-  capturingPieces,
-  createInitialPosition,
-  isLegalMove,
-  legalMoves,
-  result,
-} from "../../../shared/rules.js";
+import { rulesFor } from "../../../shared/rules.js";
 
 export function createGameController({ mode = "Local", position = null } = {}) {
   const handlers = new Map();
@@ -35,7 +28,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       of the pending multi-jump Capture.  */
   function targetPaths() {
     if (!game.position) return [];
-    const paths = legalMoves(game.position);
+    const paths = rulesFor(game.position.variant).legalMoves(game.position);
     if (game.pending) return paths.filter((path) => path.startsWith(game.pending.path + "x"));
     if (!game.selected) return [];
     return paths.filter((path) => {
@@ -55,7 +48,9 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       selected: game.selected,
       pending: game.pending,
       targets: targetPaths(),
-      capturing: game.status === "InProgress" ? capturingPieces(game.position) : [],
+      capturing: game.status === "InProgress"
+        ? rulesFor(game.position.variant).capturingPieces(game.position)
+        : [],
     };
   }
 
@@ -68,7 +63,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       status: "InProgress",
       result: null,
       drawOfferedBy: null,
-      position: createInitialPosition(variant),
+      position: rulesFor(variant).createInitialPosition(),
       moves: [],
       selected: null,
       pending: null,
@@ -91,18 +86,22 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       Position unchanged.  */
   function move(path) {
     if (game.status !== "InProgress") return;
-    if (isLegalMove(game.position, path, game.position.colorToMove)) {
-      game.position = applyMove(game.position, path);
+    const rules = rulesFor(game.position.variant);
+    if (rules.isLegalMove(game.position, path, game.position.colorToMove)) {
+      game.position = rules.applyMove(game.position, path);
       game.moves.push(path);
       game.selected = null;
       game.pending = null;
-      const winner = result(game.position);
+      const winner = rules.result(game.position);
       if (winner) {
         game.status = "Finished";
         game.result = winner;
       }
       emit("change");
-    } else if (path.includes("x") && legalMoves(game.position).some((legal) => legal.startsWith(path + "x"))) {
+    } else if (
+      path.includes("x") &&
+      rules.legalMoves(game.position).some((legal) => legal.startsWith(path + "x"))
+    ) {
       const cut = path.search(/[-x]/);
       game.pending = { path, square: path.slice(cut + 1) };
       emit("change");

@@ -1,13 +1,30 @@
 import { expect, test } from "vitest";
 
-import {
-  applyMove,
-  capturingPieces,
-  createInitialPosition,
-  isLegalMove,
-  legalMoves,
-  result,
-} from "../../../shared/rules.js";
+import { rulesFor } from "../../../shared/rules.js";
+
+function createInitialPosition(variant) {
+  return rulesFor(variant).createInitialPosition();
+}
+
+function legalMoves(position) {
+  return rulesFor(position.variant).legalMoves(position);
+}
+
+function isLegalMove(position, path, color) {
+  return rulesFor(position.variant).isLegalMove(position, path, color);
+}
+
+function applyMove(position, path) {
+  return rulesFor(position.variant).applyMove(position, path);
+}
+
+function capturingPieces(position) {
+  return rulesFor(position.variant).capturingPieces(position);
+}
+
+function result(position) {
+  return rulesFor(position.variant).result(position);
+}
 
 /*  Builds a Position from the `W`/`B`/`WK`/`BK` shorthand of the test
     cases, e.g. position("White", ["W", "d4"], ["B", "h8"]).  */

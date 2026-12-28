@@ -48,7 +48,7 @@ import { __state } from "multiplay";
 
 import { createNetworkManager } from "../../js/comm/network-manager.js";
 import { createGameController } from "../../js/logic/game-controller.js";
-import { createInitialPosition, legalMoves } from "../../../shared/rules.js";
+import { rulesFor } from "../../../shared/rules.js";
 
 beforeEach(() => {
   __state.sent.length = 0;
@@ -65,7 +65,7 @@ function initPayload(part) {
       { clientId: "b", playerName: "Black" },
     ],
     game: {
-      position: createInitialPosition(),
+      position: rulesFor().createInitialPosition(),
       moves: [],
       status: "Ongoing",
       result: null,
@@ -146,7 +146,7 @@ describe("Online adapter move relay", () => {
       playerCount: 1,
       players: [{ clientId: "w", playerName: "White" }],
       game: {
-        position: createInitialPosition(),
+        position: rulesFor().createInitialPosition(),
         moves: [],
         status: "Ongoing",
         result: null,
@@ -191,7 +191,8 @@ describe("Online adapter move relay", () => {
     const { controller, network } = setup("White");
     await network.createRoom();
     emit("move", { number: 1, path: "f6-g5", fromClient: "b" });
-    const path = legalMoves(controller.state().position)[0];
+    const position = controller.state().position;
+    const path = rulesFor(position.variant).legalMoves(position)[0];
     controller.move(path);
     expect(__state.sent).toEqual([{ clientId: "client-1", number: 2, path }]);
   });

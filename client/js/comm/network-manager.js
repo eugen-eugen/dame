@@ -5,7 +5,7 @@
     the transport ([[FV.online-adapter]], [[FR.relay-move]]).  */
 
 import { createRoomClient, fetchRecentRooms, getClientId } from "multiplay";
-import { isLegalMove } from "../../../shared/rules.js";
+import { rulesFor } from "../../../shared/rules.js";
 import { serverUrl } from "./server-config.js";
 
 const CLIENT_ID_PREFIX = "checkers.clientId.v1.";
@@ -113,7 +113,7 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
     } else if (
       state.status === "InProgress" &&
       color === state.position.colorToMove &&
-      isLegalMove(state.position, data.path, color)
+      rulesFor(state.position.variant).isLegalMove(state.position, data.path, color)
     ) {
       apply = () => controller.move(data.path);
     }
