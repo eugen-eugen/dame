@@ -6,6 +6,7 @@
 
 import { createRoomClient, fetchRecentRooms, getClientId } from "multiplay";
 import { rulesFor } from "../../../shared/rules.js";
+import { SessionState } from "../../../shared/session-state.js";
 import { serverUrl } from "./server-config.js";
 
 const CLIENT_ID_PREFIX = "checkers.clientId.v1.";
@@ -15,27 +16,30 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
    const clientId = getClientId({ storageKeyPrefix: CLIENT_ID_PREFIX });
    const roomClient = createRoomClient({ serverUrl: serverUrl(), getClientId: () => clientId });
 
-   /*  the part assignments of the Room, the own Color (null while a
-      Spectator or not yet joined), the number of Moves already sent,
-      the status before the last change, and the flag suppressing the
-      echo of a remotely applied Move  */
-   let parts = {};
+   /*  the Room's SessionState (null until the init_state is adopted),
+      the own Color (null while a Spectator or not yet joined), the
+      number of Moves already sent, the status before the last change,
+      and the flag suppressing the echo of a remotely applied Move  */
+   let session = null;
    let ownColor = null;
    let sentCount = 0;
    let lastStatus = "Created";
    let applyingRemote = false;
 
-   /*  Adopts the init_state payload: the parts and the own Color, and
-      seeds the stored Game into the controller.  */
+   /*  Adopts the init_state payload: reconstructs the Room's SessionState
+      from it, keeps the own Color, and seeds the stored Game into the
+      controller.  */
    function adopt(init) {
-      parts = init.parts && typeof init.parts === "object" ? init.parts : {};
-      ownColor = init.part === "White" || init.part === "Black" ? init.part : null;
       const game = init.game ?? { moves: [], status: "Ongoing", result: null };
-      sentCount = Array.isArray(game.moves) ? game.moves.length : 0;
+      const moves = Array.isArray(game.moves) ? game.moves : [];
+      const parts = init.parts && typeof init.parts === "object" ? init.parts : {};
+      session = new SessionState(moves, parts, game.position?.variant);
+      ownColor = init.part === "White" || init.part === "Black" ? init.part : null;
+      sentCount = session.moves.length;
       lastStatus = game.status === "Finished" ? "Finished" : "InProgress";
       controller.resume({
          position: game.position ?? null,
-         moves: game.moves ?? [],
+         moves: [...session.moves],
          status: lastStatus,
          result: game.result ?? null,
       });
@@ -89,9 +93,9 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       Messages carry the Draw Offer, its answer, or a Resignation.  */
    roomClient.on("move", (data) => {
       const state = controller.state();
-      if (!data || typeof data !== "object" || !state.position) return;
+      if (!data || typeof data !== "object" || !state.position || !session) return;
       if (data.number !== state.moves.length + 1) return;
-      const color = parts[data.fromClient];
+      const color = session.parts[data.fromClient];
       if (color !== "White" && color !== "Black") return;
       let apply = null;
       if (data.kind === "offer-draw") {
@@ -127,8 +131,8 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       session presence payload (the part assignments) in the roster
       update, so its Moves stay authorized.  */
    roomClient.on("peer-joined", (data) => {
-      if (data && data.presence && typeof data.presence === "object") {
-         parts = { ...parts, ...data.presence };
+      if (session && data && data.presence && typeof data.presence === "object") {
+         session.parts = { ...session.parts, ...data.presence };
       }
       presence();
    });
