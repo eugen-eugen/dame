@@ -32,7 +32,7 @@ const network = createNetworkManager({
 const board = createBoardView({
    root: document.getElementById("board"),
    controller,
-   canPlay: () => network.canPlay(),
+   canPlay: () => network.canPlay,
 });
 
 const status = document.getElementById("status");

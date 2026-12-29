@@ -20,7 +20,7 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       the own Color (null while a Spectator or not yet joined), the
       number of Moves already sent, the status before the last change,
       and the flag suppressing the echo of a remotely applied Move  */
-   let session = null;
+   let sessionState = null;
    let ownColor = null;
    let sentCount = 0;
    let lastStatus = "Created";
@@ -29,21 +29,21 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
    /*  Adopts the init_state payload: reconstructs the Room's SessionState
       from it, keeps the own Color, and seeds the stored Game into the
       controller.  */
-   function adopt(init) {
-      const game = init.game ?? { moves: [], status: "Ongoing", result: null };
-      const moves = Array.isArray(game.moves) ? game.moves : [];
-      const parts = init.parts && typeof init.parts === "object" ? init.parts : {};
-      session = new SessionState(moves, parts, game.position?.variant);
-      ownColor = init.part === "White" || init.part === "Black" ? init.part : null;
-      sentCount = session.moves.length;
-      lastStatus = game.status === "Finished" ? "Finished" : "InProgress";
+   function adopt(room) {
+      const gameInRoom = room.game ?? { moves: [], status: "Ongoing", result: null };
+      const moves = Array.isArray(gameInRoom.moves) ? gameInRoom.moves : [];
+      const parts = room.parts && typeof room.parts === "object" ? room.parts : {};
+      sessionState = new SessionState(moves, parts, gameInRoom.position?.variant);
+      ownColor = room.part === "White" || room.part === "Black" ? room.part : null;
+      sentCount = moves.length;
+      lastStatus = gameInRoom.status === "Finished" ? "Finished" : "InProgress";
       controller.resume({
-         position: game.position ?? null,
-         moves: [...session.moves],
+         position: gameInRoom.position ?? null,
+         moves: [...moves],
          status: lastStatus,
-         result: game.result ?? null,
+         result: gameInRoom.result ?? null,
       });
-      if (onInit) onInit();
+      onInit();
    }
 
    /*  Forwards the locally performed Moves and the Draw/Resign actions of
@@ -93,9 +93,9 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       Messages carry the Draw Offer, its answer, or a Resignation.  */
    roomClient.on("move", (data) => {
       const state = controller.state();
-      if (!data || typeof data !== "object" || !state.position || !session) return;
+      if (!data || typeof data !== "object" || !state.position || !sessionState) return;
       if (data.number !== state.moves.length + 1) return;
-      const color = session.parts[data.fromClient];
+      const color = sessionState.parts[data.fromClient];
       if (color !== "White" && color !== "Black") return;
       let apply = null;
       if (data.kind === "offer-draw") {
@@ -131,8 +131,8 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       session presence payload (the part assignments) in the roster
       update, so its Moves stay authorized.  */
    roomClient.on("peer-joined", (data) => {
-      if (session && data && data.presence && typeof data.presence === "object") {
-         session.parts = { ...session.parts, ...data.presence };
+      if (sessionState && data && data.presence && typeof data.presence === "object") {
+         sessionState.parts = { ...sessionState.parts, ...data.presence };
       }
       presence();
    });
@@ -142,14 +142,14 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       Game in progress is seeded into the controller.  The Room config
       (e.g. the Game variant) is forwarded to the server.  */
    async function createRoom(config = {}) {
-      const init = await roomClient.createRoom(config);
-      adopt(init);
+      const room = await roomClient.createRoom(config);
+      adopt(room);
       return roomClient.roomId;
    }
 
    async function joinRoom(roomId) {
-      const init = await roomClient.joinRoom(roomId);
-      adopt(init);
+      const room = await roomClient.joinRoom(roomId);
+      adopt(room);
       return roomClient.roomId;
    }
 
@@ -172,7 +172,9 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       createRoom,
       joinRoom,
       listRooms,
-      canPlay,
+      get canPlay() {
+         return canPlay();
+      },
       playerCount: () => roomClient.playerCount,
       get ownColor() {
          return ownColor;

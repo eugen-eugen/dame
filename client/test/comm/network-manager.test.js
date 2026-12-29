@@ -249,21 +249,21 @@ describe("Online adapter input gating", () => {
    test("gates local input by the seated Color", async () => {
       const { controller, network } = setup("Black");
       await network.createRoom();
-      expect(network.canPlay()).toBe(true); /*  own Color, own turn  */
+      expect(network.canPlay).toBe(true); /*  own Color, own turn  */
       emit("move", { number: 1, path: "f6-g5", fromClient: "b" });
-      expect(network.canPlay()).toBe(false); /*  White is to move  */
+      expect(network.canPlay).toBe(false); /*  White is to move  */
    });
 
    test("always allows a Local Game", () => {
       const controller = createGameController({ mode: "Local" });
       controller.newGame();
       const network = createNetworkManager({ controller });
-      expect(network.canPlay()).toBe(true);
+      expect(network.canPlay).toBe(true);
    });
 
    test("keeps a Spectator from playing", async () => {
       const { network } = setup("Spectator");
       await network.createRoom();
-      expect(network.canPlay()).toBe(false);
+      expect(network.canPlay).toBe(false);
    });
 });
