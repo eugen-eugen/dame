@@ -12,6 +12,7 @@ import { createGameController } from "./logic/game-controller.js";
 import { clearGame, createPersistence, loadGame } from "./persistence/persistence.js";
 import { createBoardView } from "./ui/board-view.js";
 import { EVENTS } from "./constants/events.js";
+import { Color, DialogState, GameMode, GameResult, GameStatus, GameVariant } from "./constants/states.js";
 import { currentLanguage, initI18n, onLanguageChange, setLanguage, t } from "./i18n.js";
 import { parseOnlineRoom } from "./utils/url-util.js";
 
@@ -20,7 +21,7 @@ initI18n();
 /*  A Room link drives the online flow: `?online=new` creates a Room,
     `?online=<roomId>` joins it; without one the client plays Local.  */
 const roomId = parseOnlineRoom();
-const controller = createGameController({ mode: roomId ? "Online" : "Local" });
+const controller = createGameController({ mode: roomId ? GameMode.ONLINE : GameMode.LOCAL });
 createPersistence(controller);
 const network = createNetworkManager({ controller });
 const board = createBoardView({
@@ -51,7 +52,7 @@ const onlineDialog = createOnlineDialog({
     Room orients and announces the board, the roster updates the presence
     line, and a rejoin choice navigates to that Room.  */
 network.on(EVENTS.INIT, () => {
-   board.setFlipped(network.ownColor === "Black");
+   board.setFlipped(network.ownColor === Color.BLACK);
    renderPresence();
 });
 network.on(EVENTS.PRESENCE, renderPresence);
@@ -60,9 +61,9 @@ onlineDialog.on(EVENTS.REJOIN, (room) => {
 });
 
 const RESULT_KEYS = {
-   WhiteWins: "result.whiteWins",
-   BlackWins: "result.blackWins",
-   Draw: "result.draw",
+   [GameResult.WHITE_WINS]: "result.whiteWins",
+   [GameResult.BLACK_WINS]: "result.blackWins",
+   [GameResult.DRAW]: "result.draw",
 };
 
 function colorName(color) {
@@ -71,10 +72,10 @@ function colorName(color) {
 
 function statusText(state) {
    if (!state.position) return "";
-   if (state.status === "DrawOffered") {
+   if (state.status === GameStatus.DRAW_OFFERED) {
       return t("status.drawOffered", { color: colorName(state.drawOfferedBy) });
    }
-   if (state.status === "Finished") return t(RESULT_KEYS[state.result]);
+   if (state.status === GameStatus.FINISHED) return t(RESULT_KEYS[state.result]);
    return t("status.toMove", { color: colorName(state.position.colorToMove) });
 }
 
@@ -86,9 +87,9 @@ function statusText(state) {
 function render() {
    const state = controller.state();
    status.textContent = statusText(state);
-   const inProgress = state.status === "InProgress";
-   const offered = state.status === "DrawOffered";
-   const online = state.mode === "Online";
+   const inProgress = state.status === GameStatus.IN_PROGRESS;
+   const offered = state.status === GameStatus.DRAW_OFFERED;
+   const online = state.mode === GameMode.ONLINE;
    const ownColor = network.ownColor;
    const mayOffer = inProgress && (!online || ownColor === state.position?.colorToMove);
    const mayAnswer = !offered || !online || ownColor !== state.drawOfferedBy;
@@ -98,16 +99,16 @@ function render() {
    document.getElementById("resignButton").hidden = !mayOffer;
    document.getElementById("acceptButton").hidden = !offered || !mayAnswer;
    document.getElementById("declineButton").hidden = !offered || !mayAnswer;
-   if (state.status === "Finished") {
+   if (state.status === GameStatus.FINISHED) {
       resultText.textContent = t(RESULT_KEYS[state.result]);
-      if (!resultDialog.open) resultDialog.showModal();
+      if (resultDialog.open === DialogState.CLOSED) resultDialog.showModal();
    }
 }
 
 /*  Starts a new Game: a Local Game restarts in place, an online Game
     opens a fresh Room, the only coherent restart online.  */
 function startNewGame() {
-   if (controller.state().mode === "Online") {
+   if (controller.state().mode === GameMode.ONLINE) {
       window.location.search = "?online=new";
       return;
    }
@@ -118,7 +119,7 @@ function startNewGame() {
     holds and the number of players seated in the Room, hidden for a
     Local Game.  */
 function renderPresence() {
-   if (controller.state().mode !== "Online") {
+   if (controller.state().mode !== GameMode.ONLINE) {
       presence.hidden = true;
       return;
    }
@@ -173,13 +174,13 @@ langSelect.addEventListener("change", () => setLanguage(langSelect.value));
 const VARIANT_KEY = "checkers.variant.v1";
 function loadVariant() {
    try {
-      return localStorage.getItem(VARIANT_KEY) === "Russian" ? "Russian" : "English";
+      return localStorage.getItem(VARIANT_KEY) === GameVariant.RUSSIAN ? GameVariant.RUSSIAN : GameVariant.ENGLISH;
    } catch {
-      return "English";
+      return GameVariant.ENGLISH;
    }
 }
 function currentVariant() {
-   return variantSelect.value === "Russian" ? "Russian" : "English";
+   return variantSelect.value === GameVariant.RUSSIAN ? GameVariant.RUSSIAN : GameVariant.ENGLISH;
 }
 variantSelect.value = loadVariant();
 variantSelect.addEventListener("change", () => {

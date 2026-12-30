@@ -4,12 +4,13 @@
     ([[DECISION:shared-rule-engine]]).  */
 
 import { isDark, toFileRank, toSquare } from "./squares.js";
+import { Color, GameResult, GameVariant } from "./constants/states.js";
 import { englishRules } from "./rules/english.js";
 import { russianRules } from "./rules/russian.js";
 
 /*  The back rank a Man of the given Color promotes on.  */
 function backRank(color) {
-   return color === "White" ? 8 : 1;
+   return color === Color.WHITE ? 8 : 1;
 }
 
 /*  The initial Position of a new Game: a Man per Color on the dark
@@ -20,12 +21,12 @@ function createInitialPosition(variant) {
    for (const rank of [1, 2, 3, 6, 7, 8]) {
       for (let file = 1; file <= 8; file++) {
          if (!isDark(file, rank)) continue;
-         const color = rank < 4 ? "White" : "Black";
+         const color = rank < 4 ? Color.WHITE : Color.BLACK;
          pieces.push({ square: toSquare(file, rank), color, kind: "Man" });
       }
    }
    return {
-      colorToMove: "Black",
+      colorToMove: Color.BLACK,
       pieces,
       variant,
    };
@@ -118,7 +119,7 @@ function createRuleSet(rules) {
             pieces.push(piece);
          }
          const next = {
-            colorToMove: position.colorToMove === "White" ? "Black" : "White",
+            colorToMove: position.colorToMove === Color.WHITE ? Color.BLACK : Color.WHITE,
             pieces,
          };
          if (position.variant) next.variant = position.variant;
@@ -134,7 +135,7 @@ function createRuleSet(rules) {
       },
       result: (position) => {
          if (movesOf(position, rules).length > 0) return null;
-         return position.colorToMove === "White" ? "BlackWins" : "WhiteWins";
+         return position.colorToMove === Color.WHITE ? GameResult.BLACK_WINS : GameResult.WHITE_WINS;
       },
    };
 }
@@ -144,6 +145,6 @@ const russianRuleSet = createRuleSet(russianRules);
 
 /*  The rule operations for a variant; unknown variants use English
     checkers, matching the initial Position behavior.  */
-export function rulesFor(variant = "English") {
-   return variant === "Russian" ? russianRuleSet : englishRuleSet;
+export function rulesFor(variant = GameVariant.ENGLISH) {
+   return variant === GameVariant.RUSSIAN ? russianRuleSet : englishRuleSet;
 }

@@ -7,6 +7,7 @@
 
 import { isDark, toFileRank, toSquare } from "../../../shared/squares.js";
 import { EVENTS } from "../constants/events.js";
+import { GameStatus } from "../constants/states.js";
 
 /*  The Squares in grid order: rank 8 down to 1 over file a to h, so
     White sits at the bottom; a flipped Board reverses this order.  */
@@ -86,7 +87,7 @@ export function createBoardView({ root, controller, network = null, flipped = fa
       multi-jump Capture, a Piece of the Color to move is selected.  */
    function tap(square) {
       const state = controller.state();
-      if (state.status !== "InProgress" || !mayPlay) return;
+      if (state.status !== GameStatus.IN_PROGRESS || !mayPlay) return;
       const prefix = state.pending ? state.pending.path.length : 2;
       const path = state.targets.find((candidate) => landingOf(candidate, prefix) === square);
       if (path) {
@@ -107,7 +108,7 @@ export function createBoardView({ root, controller, network = null, flipped = fa
       const cell = event.target.closest("[data-square]");
       if (!cell) return;
       const state = controller.state();
-      if (state.status !== "InProgress" || state.pending || !mayPlay) return;
+      if (state.status !== GameStatus.IN_PROGRESS || state.pending || !mayPlay) return;
       const piece = state.position?.pieces.find((candidate) => candidate.square === cell.dataset.square);
       if (piece && piece.color === state.position.colorToMove) {
          dragFrom = cell.dataset.square;

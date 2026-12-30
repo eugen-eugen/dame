@@ -3,6 +3,7 @@
 
 import { describe, expect, test } from "vitest";
 
+import { Color, GameMode } from "../../../shared/constants/states.js";
 import { createGameController } from "../../js/logic/game-controller.js";
 import { createBoardView } from "../../js/ui/board-view.js";
 import { createEmitter } from "../../js/utils/emitter.js";
@@ -13,7 +14,7 @@ import { EVENTS } from "../../js/constants/events.js";
 function mount() {
    document.body.innerHTML = '<section id="board" class="board"></section>';
    const root = document.getElementById("board");
-   const controller = createGameController({ mode: "Local" });
+   const controller = createGameController({ mode: GameMode.LOCAL });
    const view = createBoardView({ root, controller });
    controller.newGame();
    return { root, controller, view };
@@ -41,7 +42,7 @@ describe("Board View interaction", () => {
       root.querySelector('[data-square="b6"]').click();
       root.querySelector('[data-square="a5"]').click();
       expect(controller.state().moves).toEqual(["b6-a5"]);
-      expect(controller.state().position.colorToMove).toBe("White");
+      expect(controller.state().position.colorToMove).toBe(Color.WHITE);
    });
 });
 
@@ -59,7 +60,7 @@ describe("Board View orientation and gating", () => {
    test("gates the input by the turn event", () => {
       document.body.innerHTML = '<section id="board" class="board"></section>';
       const root = document.getElementById("board");
-      const controller = createGameController({ mode: "Local" });
+      const controller = createGameController({ mode: GameMode.LOCAL });
       const network = createEmitter();
       createBoardView({ root, controller, network });
       network.emit(EVENTS.TURN, { canPlay: false });

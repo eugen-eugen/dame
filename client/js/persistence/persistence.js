@@ -5,6 +5,7 @@
     stored: the Room is its only source ([[FV.local-persistence]]).  */
 
 import { EVENTS } from "../constants/events.js";
+import { Color, GameMode, GameStatus } from "../constants/states.js";
 
 const SAVE_KEY = "checkers.save.v1";
 
@@ -28,10 +29,10 @@ function isSnapshot(game) {
       game.position != null &&
       typeof game.position === "object" &&
       Array.isArray(game.position.pieces) &&
-      (game.position.colorToMove === "White" || game.position.colorToMove === "Black") &&
+      (game.position.colorToMove === Color.WHITE || game.position.colorToMove === Color.BLACK) &&
       Array.isArray(game.moves) &&
       game.moves.every((path) => typeof path === "string") &&
-      (game.status === "InProgress" || game.status === "DrawOffered") &&
+      (game.status === GameStatus.IN_PROGRESS || game.status === GameStatus.DRAW_OFFERED) &&
       (game.result === null || typeof game.result === "string")
    );
 }
@@ -82,11 +83,11 @@ export function clearGame() {
 export function createPersistence(controller) {
    controller.on(EVENTS.CHANGE, () => {
       const game = controller.state();
-      if (game.mode !== "Local") return;
-      if (game.status === "Finished") clearGame();
+      if (game.mode !== GameMode.LOCAL) return;
+      if (game.status === GameStatus.FINISHED) clearGame();
       else if (game.moves.length > 0) saveGame(game);
    });
    controller.on(EVENTS.ABANDON, (game) => {
-      if (game.mode === "Local") clearGame();
+      if (game.mode === GameMode.LOCAL) clearGame();
    });
 }

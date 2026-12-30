@@ -1,6 +1,6 @@
 ---
 Created:  2026-12-24 23:32
-Modified: 2026-12-30 20:24
+Modified: 2026-12-30 23:48
 ---
 
 # ARCH: Design Decisions (DD)
@@ -152,3 +152,35 @@ Modified: 2026-12-30 20:24
 -   CONSEQUENCES: The event names form a single source of truth that
     both emitters and listeners import, and a component's public
     interface gains an `on` method beside its actions.
+
+## DECISION: Represent State Sets with Shared Named Classes {{named-state-constants}}
+
+-   STATUS: Accepted
+-   DRIVEN-BY: [[NR.architecture-alignment]]
+-   AFFECTS: [[FV.game-controller]], [[FV.board-view]],
+    [[FV.rule-engine]], [[FV.local-persistence]],
+    [[FV.online-adapter]], [[FV.session-store]], [[FV.app-shell]]
+-   ALTERNATIVES: repeated string literals, module-local constant
+    objects, numeric enums
+-   WHEN: Finite state and domain-value sets are consumed across client,
+    shared, and server modules, including game lifecycle, game mode and
+    result, variants, colors and room parts, and dialog visibility. The
+    same game lifecycle status is used in persistence and room payloads.
+-   WHAT: We define a named class with a static constant for each value
+    set in `shared/constants/states.js`, and re-export those classes
+    through `client/js/constants/states.js` for client modules. The
+    classes cover `GameStatus`, `GameMode`, `GameResult`, `GameVariant`,
+    `Color`, `RoomPart`, and `DialogState`; room payloads use `GameStatus`
+    directly, representing an active game as `InProgress`.
+-   WHY: Named constants make state comparisons explicit and searchable
+    across the layers, and separate classes distinguish concepts whose
+    values may coincide. A shared source avoids duplicating definitions
+    or introducing a client dependency into shared or server code, while
+    retaining existing boundary values avoids breaking saved games and
+    room messages.
+-   CONSEQUENCES: New values belong in their owning class, and persisted
+    status strings remain compatibility contracts. Room payloads now
+    represent an active game as `InProgress` instead of `Ongoing`; client
+    adoption still maps any non-`Finished` room status to `InProgress`.
+    JavaScript does not enforce class membership, so boundary validation
+    remains explicit.

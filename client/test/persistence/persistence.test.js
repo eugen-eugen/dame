@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { Color, GameMode, GameStatus, GameVariant } from "../../../shared/constants/states.js";
 import { createGameController } from "../../js/logic/game-controller.js";
 import { createPersistence, loadGame, saveGame } from "../../js/persistence/persistence.js";
 
@@ -28,9 +29,9 @@ describe("Local Persistence", () => {
    test("stores the snapshot of a Game under the save key", () => {
       const store = stubStorage();
       saveGame({
-         position: { colorToMove: "Black", pieces: [] },
+         position: { colorToMove: Color.BLACK, pieces: [] },
          moves: ["f6-g5"],
-         status: "InProgress",
+         status: GameStatus.IN_PROGRESS,
          result: null,
          selected: "f6" /*  transient state stays out of the snapshot  */,
          pending: null,
@@ -39,9 +40,9 @@ describe("Local Persistence", () => {
       });
       const stored = JSON.parse(store.get("checkers.save.v1"));
       expect(stored).toEqual({
-         position: { colorToMove: "Black", pieces: [] },
+         position: { colorToMove: Color.BLACK, pieces: [] },
          moves: ["f6-g5"],
-         status: "InProgress",
+         status: GameStatus.IN_PROGRESS,
          result: null,
       });
    });
@@ -49,7 +50,12 @@ describe("Local Persistence", () => {
    test("loads the stored Game and returns null when none is stored", () => {
       stubStorage();
       expect(loadGame()).toBe(null);
-      const game = { position: { colorToMove: "White", pieces: [] }, moves: [], status: "InProgress", result: null };
+      const game = {
+         position: { colorToMove: Color.WHITE, pieces: [] },
+         moves: [],
+         status: GameStatus.IN_PROGRESS,
+         result: null,
+      };
       saveGame(game);
       expect(loadGame()).toEqual(game);
    });
@@ -57,9 +63,9 @@ describe("Local Persistence", () => {
    test("keeps the variant of a Russian Game across the reload", () => {
       stubStorage();
       const game = {
-         position: { colorToMove: "Black", pieces: [], variant: "Russian" },
+         position: { colorToMove: Color.BLACK, pieces: [], variant: GameVariant.RUSSIAN },
          moves: ["b6-a5"],
-         status: "InProgress",
+         status: GameStatus.IN_PROGRESS,
          result: null,
       };
       saveGame(game);
@@ -85,14 +91,19 @@ describe("Local Persistence", () => {
       });
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       expect(() =>
-         saveGame({ position: { colorToMove: "Black", pieces: [] }, moves: [], status: "InProgress", result: null }),
+         saveGame({
+            position: { colorToMove: Color.BLACK, pieces: [] },
+            moves: [],
+            status: GameStatus.IN_PROGRESS,
+            result: null,
+         }),
       ).not.toThrow();
       expect(warn).toHaveBeenCalled();
    });
 
    test("saves after the first Move, removes on finish and on abandon", () => {
       const store = stubStorage();
-      const controller = createGameController({ mode: "Local" });
+      const controller = createGameController({ mode: GameMode.LOCAL });
       createPersistence(controller);
       controller.newGame();
       expect(store.has("checkers.save.v1")).toBe(false); /*  no Move yet  */
@@ -109,7 +120,7 @@ describe("Local Persistence", () => {
 
    test("does not store an Online Game", () => {
       const store = stubStorage();
-      const controller = createGameController({ mode: "Online" });
+      const controller = createGameController({ mode: GameMode.ONLINE });
       createPersistence(controller);
       controller.newGame();
       controller.move("f6-g5");
@@ -122,22 +133,22 @@ describe("Local Persistence", () => {
 describe("Resume After Reload", () => {
    test("resumes the stored Position with the Color to move", () => {
       stubStorage();
-      const controller = createGameController({ mode: "Local" });
+      const controller = createGameController({ mode: GameMode.LOCAL });
       createPersistence(controller);
       controller.newGame();
       controller.move("f6-g5");
       controller.move("c3-d4");
 
       /*  a reload: a fresh controller resumes the stored Game  */
-      const reloaded = createGameController({ mode: "Local" });
+      const reloaded = createGameController({ mode: GameMode.LOCAL });
       const saved = loadGame();
       expect(saved).not.toBe(null);
       reloaded.resume(saved);
 
       const state = reloaded.state();
-      expect(state.status).toBe("InProgress");
+      expect(state.status).toBe(GameStatus.IN_PROGRESS);
       expect(state.moves).toEqual(["f6-g5", "c3-d4"]);
-      expect(state.position.colorToMove).toBe("Black");
+      expect(state.position.colorToMove).toBe(Color.BLACK);
       expect(state.position).toEqual(controller.state().position);
    });
 });

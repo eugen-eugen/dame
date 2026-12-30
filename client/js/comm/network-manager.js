@@ -8,6 +8,7 @@ import { createRoomClient, fetchRecentRooms, getClientId } from "multiplay";
 import { rulesFor } from "../../../shared/rules.js";
 import { SessionState } from "../../../shared/session-state.js";
 import { EVENTS } from "../constants/events.js";
+import { Color, GameMode, GameResult, GameStatus, RoomPart } from "../constants/states.js";
 import { serverUrl } from "./server-config.js";
 import { createEmitter } from "../utils/emitter.js";
 
@@ -25,8 +26,11 @@ export function createNetworkManager({ controller }) {
       and the flag suppressing the echo of a remotely applied Move  */
    let sessionState = null;
    let ownColor = null;
+
+   /** @type {number} Number of moves already sent to the Room. */
    let sentCount = 0;
-   let lastStatus = "Created";
+
+   let lastStatus = GameStatus.CREATED;
    let applyingRemote = false;
    let lastTurn = null;
 
@@ -45,13 +49,13 @@ export function createNetworkManager({ controller }) {
       from it, keeps the own Color, and seeds the stored Game into the
       controller.  */
    function adopt(room) {
-      const gameInRoom = room.game ?? { moves: [], status: "Ongoing", result: null };
+      const gameInRoom = room.game ?? { moves: [], status: GameStatus.IN_PROGRESS, result: null };
       const moves = Array.isArray(gameInRoom.moves) ? gameInRoom.moves : [];
       const parts = room.parts && typeof room.parts === "object" ? room.parts : {};
       sessionState = new SessionState(moves, parts, gameInRoom.position?.variant);
-      ownColor = room.part === "White" || room.part === "Black" ? room.part : null;
+      ownColor = room.part === RoomPart.WHITE || room.part === RoomPart.BLACK ? room.part : null;
       sentCount = moves.length;
-      lastStatus = gameInRoom.status === "Finished" ? "Finished" : "InProgress";
+      lastStatus = gameInRoom.status === GameStatus.FINISHED ? GameStatus.FINISHED : GameStatus.IN_PROGRESS;
       controller.resume({
          position: gameInRoom.position ?? null,
          moves: [...moves],
@@ -78,16 +82,16 @@ export function createNetworkManager({ controller }) {
          roomClient.sendMove({ clientId, number: ++number, path });
       }
       sentCount = state.moves.length;
-      if (state.status === "DrawOffered" && lastStatus === "InProgress") {
+      if (state.status === GameStatus.DRAW_OFFERED && lastStatus === GameStatus.IN_PROGRESS) {
          roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "offer-draw" });
-      } else if (state.status === "Finished" && lastStatus === "DrawOffered") {
+      } else if (state.status === GameStatus.FINISHED && lastStatus === GameStatus.DRAW_OFFERED) {
          roomClient.sendMove({
             clientId,
             number: state.moves.length + 1,
             kind: "answer-draw",
-            accept: state.result === "Draw",
+            accept: state.result === GameResult.DRAW,
          });
-      } else if (state.status === "InProgress" && lastStatus === "DrawOffered") {
+      } else if (state.status === GameStatus.IN_PROGRESS && lastStatus === GameStatus.DRAW_OFFERED) {
          /*  the local person declined the Draw Offer  */
          roomClient.sendMove({
             clientId,
@@ -95,7 +99,7 @@ export function createNetworkManager({ controller }) {
             kind: "answer-draw",
             accept: false,
          });
-      } else if (state.status === "Finished" && lastStatus === "InProgress" && !hadNewMoves) {
+      } else if (state.status === GameStatus.FINISHED && lastStatus === GameStatus.IN_PROGRESS && !hadNewMoves) {
          /*  a finish without a new Move is a Resignation  */
          roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "resign" });
       }
@@ -112,22 +116,22 @@ export function createNetworkManager({ controller }) {
       if (!data || typeof data !== "object" || !state.position || !sessionState) return;
       if (data.number !== state.moves.length + 1) return;
       const color = sessionState.parts[data.fromClient];
-      if (color !== "White" && color !== "Black") return;
+      if (color !== Color.WHITE && color !== Color.BLACK) return;
       let apply = null;
       if (data.kind === "offer-draw") {
-         if (state.status === "InProgress" && color === state.position.colorToMove) {
+         if (state.status === GameStatus.IN_PROGRESS && color === state.position.colorToMove) {
             apply = () => controller.offerDraw();
          }
       } else if (data.kind === "answer-draw") {
-         if (state.status === "DrawOffered" && color !== state.drawOfferedBy) {
+         if (state.status === GameStatus.DRAW_OFFERED && color !== state.drawOfferedBy) {
             apply = () => controller.answerDraw(data.accept === true);
          }
       } else if (data.kind === "resign") {
-         if (state.status === "InProgress" && color === state.position.colorToMove) {
+         if (state.status === GameStatus.IN_PROGRESS && color === state.position.colorToMove) {
             apply = () => controller.resign();
          }
       } else if (
-         state.status === "InProgress" &&
+         state.status === GameStatus.IN_PROGRESS &&
          color === state.position.colorToMove &&
          rulesFor(state.position.variant).isLegalMove(state.position, data.path, color)
       ) {
@@ -180,7 +184,7 @@ export function createNetworkManager({ controller }) {
       Game only for the seated Color while it is that Color's turn.  */
    function canPlay() {
       const state = controller.state();
-      if (state.mode !== "Online") return true;
+      if (state.mode !== GameMode.ONLINE) return true;
       return ownColor !== null && ownColor === state.position?.colorToMove;
    }
 

@@ -4,6 +4,7 @@
 
 import { t } from "../i18n.js";
 import { EVENTS } from "../constants/events.js";
+import { DialogState } from "../constants/states.js";
 import { createEmitter } from "../utils/emitter.js";
 
 export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton, roomList }) {
@@ -52,7 +53,7 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
       shareInput.value = `${window.location.origin}${window.location.pathname}?online=${roomId}`;
       const rooms = await listRooms();
       renderRooms(rooms);
-      if (!dialog.open) dialog.showModal();
+      if (dialog.open === DialogState.CLOSED) dialog.showModal();
    }
 
    return { show, on };

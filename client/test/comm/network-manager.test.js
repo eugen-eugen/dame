@@ -46,6 +46,14 @@ vi.mock("multiplay", () => {
 
 import { __state } from "multiplay";
 
+import {
+   Color,
+   GameMode,
+   GameResult,
+   GameStatus,
+   GameVariant,
+   RoomPart,
+} from "../../../shared/constants/states.js";
 import { createNetworkManager } from "../../js/comm/network-manager.js";
 import { createGameController } from "../../js/logic/game-controller.js";
 import { EVENTS } from "../../js/constants/events.js";
@@ -68,18 +76,18 @@ function initPayload(part) {
       game: {
          position: rulesFor().createInitialPosition(),
          moves: [],
-         status: "Ongoing",
+         status: GameStatus.IN_PROGRESS,
          result: null,
       },
-      parts: { w: "White", b: "Black" },
+      parts: { w: RoomPart.WHITE, b: RoomPart.BLACK },
       part,
    };
 }
 
 /*  An Online controller with a fresh Network manager, ready to adopt
     the Room of the given part.  */
-function setup(part = "Black") {
-   const controller = createGameController({ mode: "Online" });
+function setup(part = RoomPart.BLACK) {
+   const controller = createGameController({ mode: GameMode.ONLINE });
    controller.newGame();
    const network = createNetworkManager({ controller });
    __state.createRoomImpl = async () => initPayload(part);
@@ -93,23 +101,23 @@ function emit(event, data) {
 
 describe("Online adapter Room flow", () => {
    test("creates the Room, seeds the Game, and reports the own Color", async () => {
-      const { controller, network } = setup("Black");
+      const { controller, network } = setup(RoomPart.BLACK);
       const roomId = await network.createRoom();
       expect(roomId).toBe("room-1");
-      expect(network.ownColor).toBe("Black");
-      expect(controller.state().status).toBe("InProgress");
+      expect(network.ownColor).toBe(Color.BLACK);
+      expect(controller.state().status).toBe(GameStatus.IN_PROGRESS);
       expect(controller.state().moves).toEqual([]);
    });
 
    test("forwards the Room config of the variant to the creation", async () => {
-      const { network } = setup("Black");
+      const { network } = setup(RoomPart.BLACK);
       let config = null;
       __state.createRoomImpl = async (cfg) => {
          config = cfg;
-         return initPayload("Black");
+         return initPayload(RoomPart.BLACK);
       };
-      await network.createRoom({ variant: "Russian" });
-      expect(config).toEqual({ variant: "Russian" });
+      await network.createRoom({ variant: GameVariant.RUSSIAN });
+      expect(config).toEqual({ variant: GameVariant.RUSSIAN });
    });
 
    test("propagates a failed join of an unavailable Room", async () => {
@@ -130,7 +138,7 @@ describe("Online adapter Room flow", () => {
 
 describe("Online adapter move relay", () => {
    test("applies a legal remote Move of the Color to move without resending it", async () => {
-      const { controller, network } = setup("White");
+      const { controller, network } = setup(RoomPart.WHITE);
       await network.createRoom();
       emit("move", { number: 1, path: "f6-g5", fromClient: "b" });
       expect(controller.state().moves).toEqual(["f6-g5"]);
@@ -138,7 +146,7 @@ describe("Online adapter move relay", () => {
    });
 
    test("applies a remote Move of a joiner seated after the own init_state", async () => {
-      const controller = createGameController({ mode: "Online" });
+      const controller = createGameController({ mode: GameMode.ONLINE });
       controller.newGame();
       const network = createNetworkManager({ controller });
       /*  the host seated alone as White, like the Room of a fresh link  */
@@ -149,11 +157,11 @@ describe("Online adapter move relay", () => {
          game: {
             position: rulesFor().createInitialPosition(),
             moves: [],
-            status: "Ongoing",
+            status: GameStatus.IN_PROGRESS,
             result: null,
          },
-         parts: { w: "White" },
-         part: "White",
+         parts: { w: RoomPart.WHITE },
+         part: RoomPart.WHITE,
       });
       await network.createRoom();
       /*  Black opens the Game, and the joiner is the Black seat  */
@@ -166,14 +174,14 @@ describe("Online adapter move relay", () => {
             { clientId: "g", playerName: "Mira" },
          ],
          joined: [{ clientId: "g", playerName: "Mira" }],
-         presence: { w: "White", g: "Black" },
+         presence: { w: RoomPart.WHITE, g: RoomPart.BLACK },
       });
       emit("move", { number: 1, path: "f6-g5", fromClient: "g" });
       expect(controller.state().moves).toEqual(["f6-g5"]);
    });
 
    test("discards a remote Move of the wrong Color, a stale number, or an illegal Path", async () => {
-      const { controller, network } = setup("White");
+      const { controller, network } = setup(RoomPart.WHITE);
       await network.createRoom();
       emit("move", { number: 1, path: "f6-g5", fromClient: "w" }); /*  White is not to move  */
       emit("move", { number: 9, path: "f6-g5", fromClient: "b" }); /*  a stale number  */
@@ -182,14 +190,14 @@ describe("Online adapter move relay", () => {
    });
 
    test("discards a Move of a Spectator", async () => {
-      const { controller, network } = setup("Spectator");
+      const { controller, network } = setup(RoomPart.SPECTATOR);
       await network.createRoom();
       emit("move", { number: 1, path: "f6-g5", fromClient: "s" });
       expect(controller.state().moves).toEqual([]);
    });
 
    test("sends the own Move with the client id and the next number", async () => {
-      const { controller, network } = setup("White");
+      const { controller, network } = setup(RoomPart.WHITE);
       await network.createRoom();
       emit("move", { number: 1, path: "f6-g5", fromClient: "b" });
       const position = controller.state().position;
@@ -201,36 +209,36 @@ describe("Online adapter move relay", () => {
 
 describe("Online adapter draw and resign", () => {
    test("applies a remote offer-draw and its accepted answer-draw", async () => {
-      const { controller, network } = setup("Black");
+      const { controller, network } = setup(RoomPart.BLACK);
       await network.createRoom();
       emit("move", { number: 1, kind: "offer-draw", fromClient: "b" });
-      expect(controller.state().status).toBe("DrawOffered");
-      expect(controller.state().drawOfferedBy).toBe("Black");
+      expect(controller.state().status).toBe(GameStatus.DRAW_OFFERED);
+      expect(controller.state().drawOfferedBy).toBe(Color.BLACK);
       emit("move", { number: 1, kind: "answer-draw", accept: true, fromClient: "w" });
-      expect(controller.state().status).toBe("Finished");
-      expect(controller.state().result).toBe("Draw");
+      expect(controller.state().status).toBe(GameStatus.FINISHED);
+      expect(controller.state().result).toBe(GameResult.DRAW);
    });
 
    test("discards the answer-draw of the offerer and an offer of the wrong Color", async () => {
-      const { controller, network } = setup("Black");
+      const { controller, network } = setup(RoomPart.BLACK);
       await network.createRoom();
       emit("move", { number: 1, kind: "offer-draw", fromClient: "w" }); /*  not to move  */
-      expect(controller.state().status).toBe("InProgress");
+      expect(controller.state().status).toBe(GameStatus.IN_PROGRESS);
       emit("move", { number: 1, kind: "offer-draw", fromClient: "b" });
       emit("move", { number: 1, kind: "answer-draw", accept: true, fromClient: "b" });
-      expect(controller.state().status).toBe("DrawOffered");
+      expect(controller.state().status).toBe(GameStatus.DRAW_OFFERED);
    });
 
    test("applies a remote resignation of the Color to move", async () => {
-      const { controller, network } = setup("Black");
+      const { controller, network } = setup(RoomPart.BLACK);
       await network.createRoom();
       emit("move", { number: 1, kind: "resign", fromClient: "b" });
-      expect(controller.state().status).toBe("Finished");
-      expect(controller.state().result).toBe("WhiteWins");
+      expect(controller.state().status).toBe(GameStatus.FINISHED);
+      expect(controller.state().result).toBe(GameResult.WHITE_WINS);
    });
 
    test("sends the local draw offer, its answer, and a resignation", async () => {
-      const { controller, network } = setup("Black");
+      const { controller, network } = setup(RoomPart.BLACK);
       await network.createRoom();
       controller.offerDraw();
       expect(__state.sent).toEqual([{ clientId: "client-1", number: 1, kind: "offer-draw" }]);
@@ -248,7 +256,7 @@ describe("Online adapter draw and resign", () => {
 
 describe("Online adapter input gating", () => {
    test("gates local input by the seated Color", async () => {
-      const { controller, network } = setup("Black");
+      const { controller, network } = setup(RoomPart.BLACK);
       await network.createRoom();
       expect(network.canPlay).toBe(true); /*  own Color, own turn  */
       emit("move", { number: 1, path: "f6-g5", fromClient: "b" });
@@ -256,20 +264,20 @@ describe("Online adapter input gating", () => {
    });
 
    test("always allows a Local Game", () => {
-      const controller = createGameController({ mode: "Local" });
+      const controller = createGameController({ mode: GameMode.LOCAL });
       controller.newGame();
       const network = createNetworkManager({ controller });
       expect(network.canPlay).toBe(true);
    });
 
    test("keeps a Spectator from playing", async () => {
-      const { network } = setup("Spectator");
+      const { network } = setup(RoomPart.SPECTATOR);
       await network.createRoom();
       expect(network.canPlay).toBe(false);
    });
 
    test("announces the turn as an event when the right to move changes", async () => {
-      const { network } = setup("Black");
+      const { network } = setup(RoomPart.BLACK);
       const turns = [];
       network.on(EVENTS.TURN, (detail) => turns.push(detail.canPlay));
       await network.createRoom();

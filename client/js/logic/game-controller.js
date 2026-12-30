@@ -5,15 +5,16 @@
     stay independent of the game state ([[FV.game-controller]]).  */
 
 import { EVENTS } from "../constants/events.js";
+import { Color, GameMode, GameResult, GameStatus, GameVariant } from "../constants/states.js";
 import { rulesFor } from "../../../shared/rules.js";
 import { createEmitter } from "../utils/emitter.js";
 
-export function createGameController({ mode = "Local", position = null } = {}) {
+export function createGameController({ mode = GameMode.LOCAL, position = null } = {}) {
    const { on, emit } = createEmitter();
 
    let game = {
       mode,
-      status: position ? "InProgress" : "Created",
+      status: position ? GameStatus.IN_PROGRESS : GameStatus.CREATED,
       result: null,
       drawOfferedBy: null,
       position,
@@ -46,17 +47,20 @@ export function createGameController({ mode = "Local", position = null } = {}) {
          selected: game.selected,
          pending: game.pending,
          targets: targetPaths(),
-         capturing: game.status === "InProgress" ? rulesFor(game.position.variant).capturingPieces(game.position) : [],
+         capturing:
+            game.status === GameStatus.IN_PROGRESS
+               ? rulesFor(game.position.variant).capturingPieces(game.position)
+               : [],
       };
    }
 
    /*  Sets up the initial Position for a new Local Game in the given
       variant, abandoning an unfinished one first.  */
-   function newGame(variant = "English") {
-      if (game.status === "InProgress") emit(EVENTS.ABANDON, state());
+   function newGame(variant = GameVariant.ENGLISH) {
+      if (game.status === GameStatus.IN_PROGRESS) emit(EVENTS.ABANDON, state());
       game = {
          mode,
-         status: "InProgress",
+         status: GameStatus.IN_PROGRESS,
          result: null,
          drawOfferedBy: null,
          position: rulesFor(variant).createInitialPosition(),
@@ -70,7 +74,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
    /*  Selects the Piece of the Color to move at the given Square, or
       clears the selection; a pending Capture must run to its end.  */
    function select(square) {
-      if (game.status !== "InProgress" || game.pending) return;
+      if (game.status !== GameStatus.IN_PROGRESS || game.pending) return;
       const piece = game.position.pieces.find((candidate) => candidate.square === square);
       game.selected = piece && piece.color === game.position.colorToMove ? square : null;
       emit(EVENTS.CHANGE);
@@ -81,7 +85,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       multi-jump Capture pending, and any other Path is rejected with the
       Position unchanged.  */
    function move(path) {
-      if (game.status !== "InProgress") return;
+      if (game.status !== GameStatus.IN_PROGRESS) return;
       const rules = rulesFor(game.position.variant);
       if (rules.isLegalMove(game.position, path, game.position.colorToMove)) {
          game.position = rules.applyMove(game.position, path);
@@ -90,7 +94,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
          game.pending = null;
          const winner = rules.result(game.position);
          if (winner) {
-            game.status = "Finished";
+            game.status = GameStatus.FINISHED;
             game.result = winner;
          }
          emit(EVENTS.CHANGE);
@@ -103,8 +107,8 @@ export function createGameController({ mode = "Local", position = null } = {}) {
 
    /*  Records the Draw Offer of the Color to move.  */
    function offerDraw() {
-      if (game.status !== "InProgress") return;
-      game.status = "DrawOffered";
+      if (game.status !== GameStatus.IN_PROGRESS) return;
+      game.status = GameStatus.DRAW_OFFERED;
       game.drawOfferedBy = game.position.colorToMove;
       game.selected = null;
       emit(EVENTS.CHANGE);
@@ -113,22 +117,22 @@ export function createGameController({ mode = "Local", position = null } = {}) {
    /*  Answers the pending Draw Offer: accepting ends the Game as a draw,
       declining returns it to the Color to move.  */
    function answerDraw(accept) {
-      if (game.status !== "DrawOffered") return;
+      if (game.status !== GameStatus.DRAW_OFFERED) return;
       game.drawOfferedBy = null;
       if (accept) {
-         game.status = "Finished";
-         game.result = "Draw";
+         game.status = GameStatus.FINISHED;
+         game.result = GameResult.DRAW;
       } else {
-         game.status = "InProgress";
+         game.status = GameStatus.IN_PROGRESS;
       }
       emit(EVENTS.CHANGE);
    }
 
    /*  Ends the Game as a win for the opponent of the Color to move.  */
    function resign() {
-      if (game.status !== "InProgress") return;
-      game.status = "Finished";
-      game.result = game.position.colorToMove === "White" ? "BlackWins" : "WhiteWins";
+      if (game.status !== GameStatus.IN_PROGRESS) return;
+      game.status = GameStatus.FINISHED;
+      game.result = game.position.colorToMove === Color.WHITE ? GameResult.BLACK_WINS : GameResult.WHITE_WINS;
       emit(EVENTS.CHANGE);
    }
 
@@ -140,7 +144,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
          mode,
          status: saved.status,
          result: saved.result,
-         drawOfferedBy: saved.status === "DrawOffered" ? saved.position.colorToMove : null,
+         drawOfferedBy: saved.status === GameStatus.DRAW_OFFERED ? saved.position.colorToMove : null,
          position: saved.position,
          moves: [...saved.moves],
          selected: null,

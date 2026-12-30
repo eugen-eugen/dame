@@ -1,4 +1,5 @@
 import { createSessionStore } from "multiplay/server";
+import { Color, GameStatus, GameVariant, RoomPart } from "../../../shared/constants/states.js";
 import { rulesFor } from "../../../shared/rules.js";
 import { SessionState } from "../../../shared/session-state.js";
 
@@ -32,16 +33,16 @@ export const checkersSessionStore = createSessionStore({
     *
     * @param {Object} [options] - the room creation options
     * @param {string} [options.clientId] - the host client id, seeded as White
-    * @param {string} [options.variant] - "Russian" selects the Russian variant
+    * @param {string} [options.variant] - the Russian variant selects Russian draughts
     * @returns {Object} the session with its config and initial state
     */
    createSession(options = {}) {
       const parts = {};
       if (options.clientId) {
-         parts[options.clientId] = "White";
+         parts[options.clientId] = RoomPart.WHITE;
       }
       /*  the Room variant, absent meaning the English draughts  */
-      const variant = options.variant === "Russian" ? "Russian" : undefined;
+      const variant = options.variant === GameVariant.RUSSIAN ? GameVariant.RUSSIAN : undefined;
       const state = SessionState.create(parts, variant);
       return { config: { ...options }, state };
    },
@@ -63,7 +64,7 @@ export const checkersSessionStore = createSessionStore({
       if (!state || !Array.isArray(state.moves)) return;
       if (data.number !== state.moves.length + 1) return;
       const color = state.parts[data.clientId];
-      if (color !== "White" && color !== "Black") return;
+      if (color !== Color.WHITE && color !== Color.BLACK) return;
       const position = positionOf(state);
       if (color !== position.colorToMove) return;
       if (!rulesFor(position.variant).isLegalMove(position, data.path, color)) return;
@@ -102,7 +103,9 @@ export const checkersSessionStore = createSessionStore({
    createInitState(session, context = {}) {
       const state = session.state;
       if (context.clientId && !state.parts[context.clientId]) {
-         state.parts[context.clientId] = Object.values(state.parts).includes("Black") ? "Spectator" : "Black";
+         state.parts[context.clientId] = Object.values(state.parts).includes(RoomPart.BLACK)
+            ? RoomPart.SPECTATOR
+            : RoomPart.BLACK;
       }
       const position = positionOf(state);
       const outcome = rulesFor(position.variant).result(position);
@@ -114,7 +117,7 @@ export const checkersSessionStore = createSessionStore({
          game: {
             position,
             moves: [...state.moves],
-            status: outcome ? "Finished" : "Ongoing",
+            status: outcome ? GameStatus.FINISHED : GameStatus.IN_PROGRESS,
             result: outcome,
          },
          parts: { ...state.parts },

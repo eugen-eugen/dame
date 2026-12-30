@@ -1,4 +1,5 @@
 import { toFileRank, toSquare } from "../squares.js";
+import { Color, GameVariant } from "../constants/states.js";
 
 const DIAGONALS = [
    [-1, -1],
@@ -9,7 +10,7 @@ const DIAGONALS = [
 
 function stepDirections(piece) {
    if (piece.kind === "King") return DIAGONALS;
-   const forward = piece.color === "White" ? 1 : -1;
+   const forward = piece.color === Color.WHITE ? 1 : -1;
    return [
       [-1, forward],
       [1, forward],
@@ -34,7 +35,7 @@ function jumpsFrom(board, piece, square, jumped) {
 }
 
 export const englishRules = {
-   variant: "English",
+   variant: GameVariant.ENGLISH,
    stepDirections,
    slides: () => false,
    jumpsFrom,
