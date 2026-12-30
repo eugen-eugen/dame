@@ -3,8 +3,11 @@
     [[FR.list-own-rooms]]).  */
 
 import { t } from "../i18n.js";
+import { EVENTS } from "../constants/events.js";
+import { createEmitter } from "../utils/emitter.js";
 
-export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton, roomList, onRejoin }) {
+export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton, roomList }) {
+   const { on, emit } = createEmitter();
    /*  Renders the own-Rooms list with a Join button per Room.  */
    function renderRooms(rooms) {
       roomList.textContent = "";
@@ -21,7 +24,7 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
          const join = document.createElement("button");
          join.type = "button";
          join.textContent = t("online.rejoin");
-         join.addEventListener("click", () => onRejoin(room.roomId));
+         join.addEventListener("click", () => emit(EVENTS.REJOIN, room.roomId));
          item.append(label, join);
          roomList.append(item);
       }
@@ -52,5 +55,5 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
       if (!dialog.open) dialog.showModal();
    }
 
-   return { show };
+   return { show, on };
 }

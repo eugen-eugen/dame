@@ -5,6 +5,8 @@ import { describe, expect, test } from "vitest";
 
 import { createGameController } from "../../js/logic/game-controller.js";
 import { createBoardView } from "../../js/ui/board-view.js";
+import { createEmitter } from "../../js/utils/emitter.js";
+import { EVENTS } from "../../js/constants/events.js";
 
 /*  Mounts a fresh Local Game into the document and returns the pieces
     needed to drive it.  */
@@ -54,11 +56,13 @@ describe("Board View orientation and gating", () => {
       expect(firstSquare()).toBe("a8");
    });
 
-   test("gates the input by the canPlay predicate", () => {
+   test("gates the input by the turn event", () => {
       document.body.innerHTML = '<section id="board" class="board"></section>';
       const root = document.getElementById("board");
       const controller = createGameController({ mode: "Local" });
-      createBoardView({ root, controller, canPlay: () => false });
+      const network = createEmitter();
+      createBoardView({ root, controller, network });
+      network.emit(EVENTS.TURN, { canPlay: false });
       controller.newGame();
       root.querySelector('[data-square="b6"]').click();
       expect(controller.state().selected).toBe(null);

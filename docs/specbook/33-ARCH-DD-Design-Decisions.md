@@ -1,6 +1,6 @@
 ---
 Created:  2026-12-24 23:32
-Modified: 2026-12-24 23:46
+Modified: 2026-12-30 20:24
 ---
 
 # ARCH: Design Decisions (DD)
@@ -125,3 +125,30 @@ Modified: 2026-12-24 23:46
     and their legal obligations.
 -   CONSEQUENCES: A Player switching devices or clearing the browser
     storage loses the assignment to running Online Games.
+
+## DECISION: Communicate Between Client Modules Through Named Events {{event-messaging}}
+
+-   STATUS: Accepted
+-   DRIVEN-BY: [[NR.architecture-alignment]]
+-   AFFECTS: [[FV.game-controller]], [[FV.board-view]],
+    [[FV.online-adapter]], [[FV.app-shell]]
+-   ALTERNATIVES: passing callback handlers into the module factories,
+    a shared global event bus
+-   WHEN: The client modules cooperate -- the Online Adapter seeds the
+    Game Controller and reports the player presence, the Board View
+    gates its input by the turn, and the Online dialog offers rejoining
+    -- and the puzzle project wires such cooperation by registering
+    listeners for named events instead of threading callbacks through
+    the factories.
+-   WHAT: Every participating module announces its signals as named
+    events from a central catalogue (`EVENTS`) through a small in-module
+    emitter, and consumers register listeners for the events they care
+    about, so no factory receives callback handlers.
+-   WHY: Named events keep the modules loosely coupled -- each knows the
+    event names it announces or listens for, not the concrete
+    collaborators -- and mirror the puzzle project, while a global event
+    bus would hide the communication and passed callbacks would couple
+    the factories to their callers.
+-   CONSEQUENCES: The event names form a single source of truth that
+    both emitters and listeners import, and a component's public
+    interface gains an `on` method beside its actions.

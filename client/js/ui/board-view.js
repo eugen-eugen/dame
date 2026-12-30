@@ -1,11 +1,12 @@
 /*  The Board View: renders the Position into the DOM grid of 64 Squares
     and turns taps and drags into Move requests to the Game Controller,
     highlighting legal targets, obliged Pieces, and the last Move; the
-    grid reorients to a chosen Color at the bottom, and a `canPlay`
-    predicate gates the input of online Spectators and of the Color not
-    to move ([[FV.board-view]], [[DECISION:dom-board]]).  */
+    grid reorients to a chosen Color at the bottom, and the online
+    Adapter's turn event gates the input of Spectators and of the Color
+    not to move ([[FV.board-view]], [[DECISION:dom-board]]).  */
 
 import { isDark, toFileRank, toSquare } from "../../../shared/squares.js";
+import { EVENTS } from "../constants/events.js";
 
 /*  The Squares in grid order: rank 8 down to 1 over file a to h, so
     White sits at the bottom; a flipped Board reverses this order.  */
@@ -26,9 +27,17 @@ function landingOf(path, prefix) {
    return cut < 0 ? rest : rest.slice(0, cut);
 }
 
-export function createBoardView({ root, controller, flipped = false, canPlay = () => true }) {
+export function createBoardView({ root, controller, network = null, flipped = false }) {
    const cells = new Map();
    let dragFrom = null;
+   /*  the cached input gate: a Local Game always plays, an online Game
+      only while the turn event reports the own Color to move  */
+   let mayPlay = true;
+   if (network) {
+      network.on(EVENTS.TURN, (detail) => {
+         mayPlay = detail?.canPlay === true;
+      });
+   }
 
    function build() {
       root.textContent = "";
@@ -77,7 +86,7 @@ export function createBoardView({ root, controller, flipped = false, canPlay = (
       multi-jump Capture, a Piece of the Color to move is selected.  */
    function tap(square) {
       const state = controller.state();
-      if (state.status !== "InProgress" || !canPlay()) return;
+      if (state.status !== "InProgress" || !mayPlay) return;
       const prefix = state.pending ? state.pending.path.length : 2;
       const path = state.targets.find((candidate) => landingOf(candidate, prefix) === square);
       if (path) {
@@ -98,7 +107,7 @@ export function createBoardView({ root, controller, flipped = false, canPlay = (
       const cell = event.target.closest("[data-square]");
       if (!cell) return;
       const state = controller.state();
-      if (state.status !== "InProgress" || state.pending || !canPlay()) return;
+      if (state.status !== "InProgress" || state.pending || !mayPlay) return;
       const piece = state.position?.pieces.find((candidate) => candidate.square === cell.dataset.square);
       if (piece && piece.color === state.position.colorToMove) {
          dragFrom = cell.dataset.square;
@@ -115,7 +124,7 @@ export function createBoardView({ root, controller, flipped = false, canPlay = (
       tap(cell.dataset.square);
    });
 
-   controller.on("change", render);
+   controller.on(EVENTS.CHANGE, render);
 
    /*  Reorients the grid so that the given Color sits at the bottom --
       an online player sees the own Color, a Spectator White.  */

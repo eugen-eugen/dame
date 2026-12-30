@@ -4,6 +4,8 @@
     module accessing localStorage for Games. An Online Game is never
     stored: the Room is its only source ([[FV.local-persistence]]).  */
 
+import { EVENTS } from "../constants/events.js";
+
 const SAVE_KEY = "checkers.save.v1";
 
 /*  The stored fields of a Game: the Position, the Moves leading to it,
@@ -78,13 +80,13 @@ export function clearGame() {
     Game with at least one Move is saved after every change, a finished
     Game and an abandoned one are removed.  */
 export function createPersistence(controller) {
-   controller.on("change", () => {
+   controller.on(EVENTS.CHANGE, () => {
       const game = controller.state();
       if (game.mode !== "Local") return;
       if (game.status === "Finished") clearGame();
       else if (game.moves.length > 0) saveGame(game);
    });
-   controller.on("abandon", (game) => {
+   controller.on(EVENTS.ABANDON, (game) => {
       if (game.mode === "Local") clearGame();
    });
 }

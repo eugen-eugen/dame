@@ -4,10 +4,12 @@
     change events, and resumes saved Games, so rendering and transport
     stay independent of the game state ([[FV.game-controller]]).  */
 
+import { EVENTS } from "../constants/events.js";
 import { rulesFor } from "../../../shared/rules.js";
+import { createEmitter } from "../utils/emitter.js";
 
 export function createGameController({ mode = "Local", position = null } = {}) {
-   const handlers = new Map();
+   const { on, emit } = createEmitter();
 
    let game = {
       mode,
@@ -19,10 +21,6 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       selected: null,
       pending: null,
    };
-
-   function emit(event, detail) {
-      for (const handler of handlers.get(event) ?? []) handler(detail);
-   }
 
    /*  The legal Move Paths of the selected Piece, or the continuations
       of the pending multi-jump Capture.  */
@@ -55,7 +53,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
    /*  Sets up the initial Position for a new Local Game in the given
       variant, abandoning an unfinished one first.  */
    function newGame(variant = "English") {
-      if (game.status === "InProgress") emit("abandon", state());
+      if (game.status === "InProgress") emit(EVENTS.ABANDON, state());
       game = {
          mode,
          status: "InProgress",
@@ -66,7 +64,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
          selected: null,
          pending: null,
       };
-      emit("change");
+      emit(EVENTS.CHANGE);
    }
 
    /*  Selects the Piece of the Color to move at the given Square, or
@@ -75,7 +73,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       if (game.status !== "InProgress" || game.pending) return;
       const piece = game.position.pieces.find((candidate) => candidate.square === square);
       game.selected = piece && piece.color === game.position.colorToMove ? square : null;
-      emit("change");
+      emit(EVENTS.CHANGE);
    }
 
    /*  Performs the Move with the given Path: a legal Path is applied and
@@ -95,11 +93,11 @@ export function createGameController({ mode = "Local", position = null } = {}) {
             game.status = "Finished";
             game.result = winner;
          }
-         emit("change");
+         emit(EVENTS.CHANGE);
       } else if (path.includes("x") && rules.legalMoves(game.position).some((legal) => legal.startsWith(path + "x"))) {
          const cut = path.search(/[-x]/);
          game.pending = { path, square: path.slice(cut + 1) };
-         emit("change");
+         emit(EVENTS.CHANGE);
       }
    }
 
@@ -109,7 +107,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       game.status = "DrawOffered";
       game.drawOfferedBy = game.position.colorToMove;
       game.selected = null;
-      emit("change");
+      emit(EVENTS.CHANGE);
    }
 
    /*  Answers the pending Draw Offer: accepting ends the Game as a draw,
@@ -123,7 +121,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       } else {
          game.status = "InProgress";
       }
-      emit("change");
+      emit(EVENTS.CHANGE);
    }
 
    /*  Ends the Game as a win for the opponent of the Color to move.  */
@@ -131,7 +129,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
       if (game.status !== "InProgress") return;
       game.status = "Finished";
       game.result = game.position.colorToMove === "White" ? "BlackWins" : "WhiteWins";
-      emit("change");
+      emit(EVENTS.CHANGE);
    }
 
    /*  Injects a saved Game -- the { position, moves, status, result }
@@ -148,12 +146,7 @@ export function createGameController({ mode = "Local", position = null } = {}) {
          selected: null,
          pending: null,
       };
-      emit("change");
-   }
-
-   function on(event, handler) {
-      if (!handlers.has(event)) handlers.set(event, []);
-      handlers.get(event).push(handler);
+      emit(EVENTS.CHANGE);
    }
 
    return { newGame, select, move, offerDraw, answerDraw, resign, resume, state, on };

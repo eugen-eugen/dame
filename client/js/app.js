@@ -11,6 +11,7 @@ import { createNetworkManager } from "./comm/network-manager.js";
 import { createGameController } from "./logic/game-controller.js";
 import { clearGame, createPersistence, loadGame } from "./persistence/persistence.js";
 import { createBoardView } from "./ui/board-view.js";
+import { EVENTS } from "./constants/events.js";
 import { currentLanguage, initI18n, onLanguageChange, setLanguage, t } from "./i18n.js";
 import { parseOnlineRoom } from "./utils/url-util.js";
 
@@ -21,18 +22,11 @@ initI18n();
 const roomId = parseOnlineRoom();
 const controller = createGameController({ mode: roomId ? "Online" : "Local" });
 createPersistence(controller);
-const network = createNetworkManager({
-   controller,
-   onInit: () => {
-      board.setFlipped(network.ownColor === "Black");
-      renderPresence();
-   },
-   onPresence: renderPresence,
-});
+const network = createNetworkManager({ controller });
 const board = createBoardView({
    root: document.getElementById("board"),
    controller,
-   canPlay: () => network.canPlay,
+   network,
 });
 
 const status = document.getElementById("status");
@@ -51,9 +45,18 @@ const onlineDialog = createOnlineDialog({
    copyButton: document.getElementById("onlineCopyButton"),
    closeButton: document.getElementById("onlineCloseButton"),
    roomList: document.getElementById("onlineRoomList"),
-   onRejoin: (room) => {
-      window.location.search = `?online=${room}`;
-   },
+});
+
+/*  Wires the modules together through the event catalogue: the adopted
+    Room orients and announces the board, the roster updates the presence
+    line, and a rejoin choice navigates to that Room.  */
+network.on(EVENTS.INIT, () => {
+   board.setFlipped(network.ownColor === "Black");
+   renderPresence();
+});
+network.on(EVENTS.PRESENCE, renderPresence);
+onlineDialog.on(EVENTS.REJOIN, (room) => {
+   window.location.search = `?online=${room}`;
 });
 
 const RESULT_KEYS = {
@@ -187,7 +190,7 @@ variantSelect.addEventListener("change", () => {
    }
 });
 
-controller.on("change", render);
+controller.on(EVENTS.CHANGE, render);
 /*  The dynamic texts re-render in the new language; the static ones are
     swept by the i18n module itself.  */
 onLanguageChange(() => {

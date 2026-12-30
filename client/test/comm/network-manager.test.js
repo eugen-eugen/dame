@@ -48,6 +48,7 @@ import { __state } from "multiplay";
 
 import { createNetworkManager } from "../../js/comm/network-manager.js";
 import { createGameController } from "../../js/logic/game-controller.js";
+import { EVENTS } from "../../js/constants/events.js";
 import { rulesFor } from "../../../shared/rules.js";
 
 beforeEach(() => {
@@ -265,5 +266,14 @@ describe("Online adapter input gating", () => {
       const { network } = setup("Spectator");
       await network.createRoom();
       expect(network.canPlay).toBe(false);
+   });
+
+   test("announces the turn as an event when the right to move changes", async () => {
+      const { network } = setup("Black");
+      const turns = [];
+      network.on(EVENTS.TURN, (detail) => turns.push(detail.canPlay));
+      await network.createRoom();
+      emit("move", { number: 1, path: "f6-g5", fromClient: "b" });
+      expect(turns).toEqual([true, false]);
    });
 });

@@ -7,12 +7,15 @@
 import { createRoomClient, fetchRecentRooms, getClientId } from "multiplay";
 import { rulesFor } from "../../../shared/rules.js";
 import { SessionState } from "../../../shared/session-state.js";
+import { EVENTS } from "../constants/events.js";
 import { serverUrl } from "./server-config.js";
+import { createEmitter } from "../utils/emitter.js";
 
 const CLIENT_ID_PREFIX = "checkers.clientId.v1.";
 const ROOM_TTL_MS = 3600_000;
 
-export function createNetworkManager({ controller, onInit = null, onPresence = null }) {
+export function createNetworkManager({ controller }) {
+   const { on, emit } = createEmitter();
    const clientId = getClientId({ storageKeyPrefix: CLIENT_ID_PREFIX });
    const roomClient = createRoomClient({ serverUrl: serverUrl(), getClientId: () => clientId });
 
@@ -25,6 +28,18 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
    let sentCount = 0;
    let lastStatus = "Created";
    let applyingRemote = false;
+   let lastTurn = null;
+
+   /*  Announces the turn to the subscribers: the local person may or may
+      not play, and the event carries the flag only when it changed
+      since the last announcement.  */
+   function announceTurn() {
+      const mayPlay = canPlay();
+      if (mayPlay !== lastTurn) {
+         lastTurn = mayPlay;
+         emit(EVENTS.TURN, { canPlay: mayPlay });
+      }
+   }
 
    /*  Adopts the init_state payload: reconstructs the Room's SessionState
       from it, keeps the own Color, and seeds the stored Game into the
@@ -43,13 +58,13 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
          status: lastStatus,
          result: gameInRoom.result ?? null,
       });
-      onInit();
+      emit(EVENTS.INIT);
    }
 
    /*  Forwards the locally performed Moves and the Draw/Resign actions of
       the local person to the Room, suppressing the echo of a remotely
       applied one.  */
-   controller.on("change", () => {
+   controller.on(EVENTS.CHANGE, () => {
       const state = controller.state();
       if (applyingRemote) {
          applyingRemote = false;
@@ -86,6 +101,7 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
       }
       lastStatus = state.status;
    });
+   controller.on(EVENTS.CHANGE, announceTurn);
 
    /*  Applies a received `move` only when it is authorized and legal: the
       sender owns the Color to move according to the parts, the number is
@@ -124,7 +140,7 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
    });
 
    const presence = () => {
-      if (onPresence) onPresence();
+      emit(EVENTS.PRESENCE);
    };
    roomClient.on("player-count", presence);
    /*  A joiner that arrived after our own init_state comes with the
@@ -169,6 +185,7 @@ export function createNetworkManager({ controller, onInit = null, onPresence = n
    }
 
    return {
+      on,
       createRoom,
       joinRoom,
       listRooms,
