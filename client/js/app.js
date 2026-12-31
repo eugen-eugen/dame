@@ -15,7 +15,6 @@ import { EVENTS } from "./constants/events.js";
 import {
    AppFlowState,
    Color,
-   DialogState,
    GameMode,
    GameResult,
    GameStatus,
@@ -23,7 +22,7 @@ import {
 } from "./constants/states.js";
 import { currentLanguage, initI18n, onLanguageChange, setLanguage, t } from "./i18n.js";
 import { parseOnlineRoom } from "./utils/url-util.js";
-import { createDialogStateMachine, createStateMachine } from "./utils/state-machine.js";
+import { action, createMachine, guard, interpret, state, transition } from "robot3";
 
 initI18n();
 
@@ -45,11 +44,41 @@ const langSelect = document.getElementById("langSelect");
 const variantSelect = document.getElementById("variantSelect");
 const resultText = document.getElementById("resultText");
 const roomText = document.getElementById("roomText");
-const resultDialog = createDialogStateMachine(document.getElementById("resultDialog"));
-const resumeDialog = createDialogStateMachine(document.getElementById("resumeDialog"));
-const helpDialog = createDialogStateMachine(document.getElementById("helpDialog"));
-const roomDialog = createDialogStateMachine(document.getElementById("roomDialog"));
-const appFlow = createStateMachine(AppFlowState.STARTING);
+const dialogClosed = "closed";
+const dialogOpen = "open";
+const dialogStates = {
+   [dialogClosed]: state(transition("show", dialogOpen)),
+   [dialogOpen]: state(
+      transition("close", dialogClosed, guard((_context, event) => event.source === "programmatic")),
+      transition("close", dialogClosed, guard((_context, event) => event.source === "native")),
+   ),
+};
+const resultDialogElement = document.getElementById("resultDialog");
+const resumeDialogElement = document.getElementById("resumeDialog");
+const helpDialogElement = document.getElementById("helpDialog");
+const roomDialogElement = document.getElementById("roomDialog");
+const resultDialog = interpret(
+   createMachine(resultDialogElement.open ? dialogOpen : dialogClosed, dialogStates),
+   () => {},
+);
+const resumeDialog = interpret(
+   createMachine(resumeDialogElement.open ? dialogOpen : dialogClosed, dialogStates),
+   () => {},
+);
+const helpDialog = interpret(createMachine(helpDialogElement.open ? dialogOpen : dialogClosed, dialogStates), () => {});
+const roomDialog = interpret(createMachine(roomDialogElement.open ? dialogOpen : dialogClosed, dialogStates), () => {});
+for (const [dialogElement, dialogService] of [
+   [resultDialogElement, resultDialog],
+   [resumeDialogElement, resumeDialog],
+   [helpDialogElement, helpDialog],
+   [roomDialogElement, roomDialog],
+]) {
+   dialogElement.addEventListener("close", () => {
+      if (dialogService.machine.current === dialogOpen && !dialogElement.open) {
+         dialogService.send({ type: "close", source: "native" });
+      }
+   });
+}
 const onlineDialog = createOnlineDialog({
    dialog: document.getElementById("onlineDialog"),
    shareInput: document.getElementById("onlineShareLink"),
@@ -115,8 +144,9 @@ function render() {
    document.getElementById("declineButton").hidden = !offered || !mayAnswer;
    if (state.status === GameStatus.FINISHED) {
       resultText.textContent = t(RESULT_KEYS[state.result]);
-      if (resultDialog.currentState === DialogState.CLOSED) {
-         resultDialog.show();
+      if (resultDialog.machine.current === dialogClosed) {
+         resultDialog.send("show");
+         resultDialogElement.showModal();
       }
    }
 }
@@ -125,10 +155,10 @@ function render() {
     opens a fresh Room, the only coherent restart online.  */
 function startNewGame() {
    if (controller.state().mode === GameMode.ONLINE) {
-      appFlow.transition(AppFlowState.ONLINE_GAME, AppFlowState.CREATING_ROOM);
+      appFlow.send("restart");
       return;
    }
-   appFlow.transition(AppFlowState.LOCAL_GAME, AppFlowState.LOCAL_GAME);
+   appFlow.send("restart");
 }
 
 /*  Shows the opponent presence of the online Game: the Color the player
@@ -155,26 +185,39 @@ function renderPresence() {
 
 document.getElementById("newGameButton").addEventListener("click", startNewGame);
 document.getElementById("onlineButton").addEventListener("click", () => {
-   appFlow.transition(AppFlowState.LOCAL_GAME, AppFlowState.CREATING_ROOM);
+   appFlow.send("open-online");
 });
 document.getElementById("offerDrawButton").addEventListener("click", () => controller.offerDraw());
 document.getElementById("resignButton").addEventListener("click", () => controller.resign());
 document.getElementById("acceptButton").addEventListener("click", () => controller.answerDraw(true));
 document.getElementById("declineButton").addEventListener("click", () => controller.answerDraw(false));
-document.getElementById("helpButton").addEventListener("click", () => helpDialog.show());
-document.getElementById("helpCloseButton").addEventListener("click", () => helpDialog.close());
+document.getElementById("helpButton").addEventListener("click", () => {
+   if (helpDialog.machine.current === dialogClosed) {
+      helpDialog.send("show");
+      helpDialogElement.showModal();
+   }
+});
+document.getElementById("helpCloseButton").addEventListener("click", () => {
+   if (helpDialog.machine.current === dialogOpen) {
+      helpDialog.send({ type: "close", source: "programmatic" });
+      helpDialogElement.close();
+   }
+});
 document.getElementById("resultNewGameButton").addEventListener("click", () => {
-   resultDialog.close();
+   if (resultDialog.machine.current === dialogOpen) {
+      resultDialog.send({ type: "close", source: "programmatic" });
+      resultDialogElement.close();
+   }
    startNewGame();
 });
 document.getElementById("resumeResumeButton").addEventListener("click", () => {
-   appFlow.transition(AppFlowState.RESUME_PROMPT, AppFlowState.LOCAL_GAME, { choice: "resume" });
+   appFlow.send({ type: "resume-choice", choice: "resume" });
 });
 document.getElementById("resumeNewButton").addEventListener("click", () => {
-   appFlow.transition(AppFlowState.RESUME_PROMPT, AppFlowState.LOCAL_GAME, { choice: "new-game" });
+   appFlow.send({ type: "resume-choice", choice: "new-game" });
 });
 document.getElementById("roomLocalButton").addEventListener("click", () => {
-   appFlow.transition(AppFlowState.ROOM_UNAVAILABLE, AppFlowState.LOCAL_GAME);
+   appFlow.send("continue-local");
 });
 langSelect.value = currentLanguage();
 langSelect.addEventListener("change", () => setLanguage(langSelect.value));
@@ -220,102 +263,114 @@ function renderRoom() {
    }
 }
 
-appFlow.registerTransition({
-   fromState: AppFlowState.STARTING,
-   toState: AppFlowState.RESUME_PROMPT,
-   handler: () => resumeDialog.show(),
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.STARTING,
-   toState: AppFlowState.LOCAL_GAME,
-   handler: () => controller.newGame(currentVariant()),
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.STARTING,
-   toState: AppFlowState.CREATING_ROOM,
-   handler: () => {},
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.STARTING,
-   toState: AppFlowState.JOINING_ROOM,
-   handler: () => {},
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.LOCAL_GAME,
-   toState: AppFlowState.LOCAL_GAME,
-   handler: () => controller.newGame(currentVariant()),
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.LOCAL_GAME,
-   toState: AppFlowState.CREATING_ROOM,
-   handler: () => {
-      window.location.search = "?online=new";
-   },
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.ONLINE_GAME,
-   toState: AppFlowState.CREATING_ROOM,
-   handler: () => {
-      window.location.search = "?online=new";
-   },
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.RESUME_PROMPT,
-   toState: AppFlowState.LOCAL_GAME,
-   handler: () => {
-      resumeDialog.close();
-      controller.resume(savedGame);
-   },
-   condition: ({ detail }) => detail?.choice === "resume",
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.RESUME_PROMPT,
-   toState: AppFlowState.LOCAL_GAME,
-   handler: () => {
-      resumeDialog.close();
-      clearGame();
-      controller.newGame(currentVariant());
-   },
-   condition: ({ detail }) => detail?.choice === "new-game",
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.CREATING_ROOM,
-   toState: AppFlowState.ONLINE_GAME,
-   handler: ({ detail }) => {
-      onlineDialog.show(detail.roomId, network.listRooms).catch((error) => {
-         console.warn("checkers: own Rooms could not be listed", error);
-      });
-   },
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.CREATING_ROOM,
-   toState: AppFlowState.ROOM_CREATION_FAILED,
-   handler: ({ detail }) => {
-      console.warn("checkers: the Room could not be created", detail);
-   },
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.JOINING_ROOM,
-   toState: AppFlowState.ONLINE_GAME,
-   handler: () => {},
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.JOINING_ROOM,
-   toState: AppFlowState.ROOM_UNAVAILABLE,
-   handler: () => {
-      renderRoom();
-      roomDialog.show();
-   },
-});
-appFlow.registerTransition({
-   fromState: AppFlowState.ROOM_UNAVAILABLE,
-   toState: AppFlowState.LOCAL_GAME,
-   handler: () => {
-      roomDialog.close();
-      /*  a fresh page without the Room link resumes the Local mode  */
-      window.location.search = "";
-   },
-});
+const appFlowStates = {
+   [AppFlowState.STARTING]: state(
+      transition(
+         "saved-game",
+         AppFlowState.RESUME_PROMPT,
+         action(() => {
+            resumeDialog.send("show");
+            resumeDialogElement.showModal();
+         }),
+      ),
+      transition(
+         "start-local",
+         AppFlowState.LOCAL_GAME,
+         action(() => controller.newGame(currentVariant())),
+      ),
+      transition("create-room", AppFlowState.CREATING_ROOM),
+      transition("join-room", AppFlowState.JOINING_ROOM),
+   ),
+   [AppFlowState.RESUME_PROMPT]: state(
+      transition(
+         "resume-choice",
+         AppFlowState.LOCAL_GAME,
+         guard((_context, event) => event.choice === "resume"),
+         action(() => {
+            resumeDialog.send({ type: "close", source: "programmatic" });
+            resumeDialogElement.close();
+            controller.resume(savedGame);
+         }),
+      ),
+      transition(
+         "resume-choice",
+         AppFlowState.LOCAL_GAME,
+         guard((_context, event) => event.choice === "new-game"),
+         action(() => {
+            resumeDialog.send({ type: "close", source: "programmatic" });
+            resumeDialogElement.close();
+            clearGame();
+            controller.newGame(currentVariant());
+         }),
+      ),
+   ),
+   [AppFlowState.LOCAL_GAME]: state(
+      transition(
+         "restart",
+         AppFlowState.LOCAL_GAME,
+         action(() => controller.newGame(currentVariant())),
+      ),
+      transition(
+         "open-online",
+         AppFlowState.CREATING_ROOM,
+         action(() => {
+            window.location.search = "?online=new";
+         }),
+      ),
+   ),
+   [AppFlowState.ONLINE_GAME]: state(
+      transition(
+         "restart",
+         AppFlowState.CREATING_ROOM,
+         action(() => {
+            window.location.search = "?online=new";
+         }),
+      ),
+   ),
+   [AppFlowState.CREATING_ROOM]: state(
+      transition(
+         "created-room",
+         AppFlowState.ONLINE_GAME,
+         action((_context, event) => {
+            onlineDialog.show(event.roomId, network.listRooms).catch((error) => {
+               console.warn("checkers: own Rooms could not be listed", error);
+            });
+         }),
+      ),
+      transition(
+         "create-failed",
+         AppFlowState.ROOM_CREATION_FAILED,
+         action((_context, event) => {
+            console.warn("checkers: the Room could not be created", event.error);
+         }),
+      ),
+   ),
+   [AppFlowState.JOINING_ROOM]: state(
+      transition("joined-room", AppFlowState.ONLINE_GAME),
+      transition(
+         "room-unavailable",
+         AppFlowState.ROOM_UNAVAILABLE,
+         action(() => {
+            renderRoom();
+            roomDialog.send("show");
+            roomDialogElement.showModal();
+         }),
+      ),
+   ),
+   [AppFlowState.ROOM_UNAVAILABLE]: state(
+      transition(
+         "continue-local",
+         AppFlowState.LOCAL_GAME,
+         action(() => {
+            roomDialog.send({ type: "close", source: "programmatic" });
+            roomDialogElement.close();
+            /*  a fresh page without the Room link resumes the Local mode  */
+            window.location.search = "";
+         }),
+      ),
+   ),
+};
+const appFlow = interpret(createMachine(AppFlowState.STARTING, appFlowStates), () => {});
 
 /*  An unfinished Game saved on the device is offered for resuming;
     otherwise a new Game starts right away. A Room link takes precedence:
@@ -323,7 +378,7 @@ appFlow.registerTransition({
     joins the Room or rejects an unavailable one.  */
 const savedGame = roomId ? null : loadGame();
 if (savedGame) {
-   appFlow.transition(AppFlowState.STARTING, AppFlowState.RESUME_PROMPT);
+   appFlow.send("saved-game");
 } else {
    const nextState =
       roomId === "new"
@@ -331,25 +386,29 @@ if (savedGame) {
          : roomId
            ? AppFlowState.JOINING_ROOM
            : AppFlowState.LOCAL_GAME;
-   appFlow.transition(AppFlowState.STARTING, nextState);
+   const event =
+      nextState === AppFlowState.CREATING_ROOM
+         ? "create-room"
+         : nextState === AppFlowState.JOINING_ROOM
+           ? "join-room"
+           : "start-local";
+   appFlow.send(event);
 }
 
 if (roomId === "new") {
    network
       .createRoom({ variant: currentVariant() })
-      .then((created) =>
-         appFlow.transition(AppFlowState.CREATING_ROOM, AppFlowState.ONLINE_GAME, { roomId: created }),
-      )
+      .then((created) => appFlow.send({ type: "created-room", roomId: created }))
       .catch((error) => {
-         if (appFlow.currentState === AppFlowState.CREATING_ROOM) {
-            appFlow.transition(AppFlowState.CREATING_ROOM, AppFlowState.ROOM_CREATION_FAILED, error);
+         if (appFlow.machine.current === AppFlowState.CREATING_ROOM) {
+            appFlow.send({ type: "create-failed", error });
          } else {
             throw error;
          }
       });
 } else if (roomId) {
    network.joinRoom(roomId).then(
-      () => appFlow.transition(AppFlowState.JOINING_ROOM, AppFlowState.ONLINE_GAME),
-      () => appFlow.transition(AppFlowState.JOINING_ROOM, AppFlowState.ROOM_UNAVAILABLE),
+      () => appFlow.send("joined-room"),
+      () => appFlow.send("room-unavailable"),
    );
 }

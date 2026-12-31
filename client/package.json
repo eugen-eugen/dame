@@ -12,7 +12,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "multiplay": "github:eugen-eugen/multiplay"
+    "multiplay": "github:eugen-eugen/multiplay",
+    "robot3": "^1.4.0"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^2.1.8",

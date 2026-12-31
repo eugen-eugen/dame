@@ -8,11 +8,11 @@ import { EVENTS } from "../constants/events.js";
 import { Color, GameMode, GameResult, GameStatus, GameVariant } from "../constants/states.js";
 import { rulesFor } from "../../../shared/rules.js";
 import { createEmitter } from "../utils/emitter.js";
-import { createStateMachine } from "../utils/state-machine.js";
+import { action, createMachine, interpret, state as robotState, transition } from "robot3";
 
 export function createGameController({ mode = GameMode.LOCAL, position = null } = {}) {
    const { on, emit } = createEmitter();
-   const statusMachine = createStateMachine(position ? GameStatus.IN_PROGRESS : GameStatus.CREATED);
+   let statusService;
 
    let game = {
       mode,
@@ -24,97 +24,104 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
       pending: null,
    };
 
-   for (const fromState of Object.values(GameStatus)) {
-      statusMachine.registerTransition({
-         fromState,
-         toState: GameStatus.IN_PROGRESS,
-         handler: ({ detail }) => {
-            if (fromState === GameStatus.IN_PROGRESS) {
-               emit(EVENTS.ABANDON, state());
-            }
-            game = {
-               mode,
-               result: null,
-               drawOfferedBy: null,
-               position: rulesFor(detail.variant).createInitialPosition(),
-               moves: [],
-               selected: null,
-               pending: null,
-            };
-            emit(EVENTS.CHANGE);
-         },
-         condition: ({ detail }) => detail?.operation === "new-game",
-      });
+   function startNewGame(event) {
+      if (statusService.machine.current === GameStatus.IN_PROGRESS) {
+         emit(EVENTS.ABANDON, state());
+      }
+      game = {
+         mode,
+         result: null,
+         drawOfferedBy: null,
+         position: rulesFor(event.variant).createInitialPosition(),
+         moves: [],
+         selected: null,
+         pending: null,
+      };
    }
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.IN_PROGRESS,
-      handler: ({ detail }) => {
-         game.position = detail.position;
-         game.moves.push(detail.path);
-         game.selected = null;
-         game.pending = null;
-         emit(EVENTS.CHANGE);
-      },
-      condition: ({ detail }) => detail?.operation === "move",
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.FINISHED,
-      handler: ({ detail }) => {
-         game.position = detail.position;
-         game.moves.push(detail.path);
-         game.selected = null;
-         game.pending = null;
-         game.result = detail.result;
-         emit(EVENTS.CHANGE);
-      },
-      condition: ({ detail }) => detail?.operation === "winning-move",
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.IN_PROGRESS,
-      handler: ({ detail }) => {
-         game.pending = detail.pending;
-         emit(EVENTS.CHANGE);
-      },
-      condition: ({ detail }) => detail?.operation === "continue-capture",
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.DRAW_OFFERED,
-      handler: () => {
-         game.drawOfferedBy = game.position.colorToMove;
-         game.selected = null;
-         emit(EVENTS.CHANGE);
-      },
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.DRAW_OFFERED,
-      toState: GameStatus.FINISHED,
-      handler: () => {
-         game.drawOfferedBy = null;
-         game.result = GameResult.DRAW;
-         emit(EVENTS.CHANGE);
-      },
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.DRAW_OFFERED,
-      toState: GameStatus.IN_PROGRESS,
-      handler: () => {
-         game.drawOfferedBy = null;
-         emit(EVENTS.CHANGE);
-      },
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.FINISHED,
-      handler: () => {
-         game.result = game.position.colorToMove === Color.WHITE ? GameResult.BLACK_WINS : GameResult.WHITE_WINS;
-         emit(EVENTS.CHANGE);
-      },
-      condition: ({ detail }) => detail?.operation === "resign",
-   });
+
+   const gameStates = {
+      [GameStatus.CREATED]: robotState(
+         transition("new-game", GameStatus.IN_PROGRESS, action((_context, event) => startNewGame(event))),
+      ),
+      [GameStatus.IN_PROGRESS]: robotState(
+         transition("new-game", GameStatus.IN_PROGRESS, action((_context, event) => startNewGame(event))),
+         transition(
+            "move",
+            GameStatus.IN_PROGRESS,
+            action((_context, event) => {
+               game.position = event.position;
+               game.moves.push(event.path);
+               game.selected = null;
+               game.pending = null;
+            }),
+         ),
+         transition(
+            "continue-capture",
+            GameStatus.IN_PROGRESS,
+            action((_context, event) => {
+               game.pending = event.pending;
+            }),
+         ),
+         transition(
+            "winning-move",
+            GameStatus.FINISHED,
+            action((_context, event) => {
+               game.position = event.position;
+               game.moves.push(event.path);
+               game.selected = null;
+               game.pending = null;
+               game.result = event.result;
+            }),
+         ),
+         transition(
+            "offer-draw",
+            GameStatus.DRAW_OFFERED,
+            action(() => {
+               game.drawOfferedBy = game.position.colorToMove;
+               game.selected = null;
+            }),
+         ),
+         transition(
+            "resign",
+            GameStatus.FINISHED,
+            action(() => {
+               game.result =
+                  game.position.colorToMove === Color.WHITE ? GameResult.BLACK_WINS : GameResult.WHITE_WINS;
+            }),
+         ),
+      ),
+      [GameStatus.DRAW_OFFERED]: robotState(
+         transition("new-game", GameStatus.IN_PROGRESS, action((_context, event) => startNewGame(event))),
+         transition(
+            "accept-draw",
+            GameStatus.FINISHED,
+            action(() => {
+               game.drawOfferedBy = null;
+               game.result = GameResult.DRAW;
+            }),
+         ),
+         transition(
+            "decline-draw",
+            GameStatus.IN_PROGRESS,
+            action(() => {
+               game.drawOfferedBy = null;
+            }),
+         ),
+      ),
+      [GameStatus.FINISHED]: robotState(
+         transition("new-game", GameStatus.IN_PROGRESS, action((_context, event) => startNewGame(event))),
+      ),
+   };
+
+   function notifyChange() {
+      emit(EVENTS.CHANGE);
+   }
+
+   function createStatusService(initialStatus) {
+      return interpret(createMachine(initialStatus, gameStates), notifyChange);
+   }
+
+   statusService = createStatusService(position ? GameStatus.IN_PROGRESS : GameStatus.CREATED);
 
    /*  The legal Move Paths of the selected Piece, or the continuations
       of the pending multi-jump Capture.  */
@@ -138,7 +145,7 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
    function state() {
       return {
          mode: game.mode,
-         status: statusMachine.currentState,
+         status: statusService.machine.current,
          result: game.result,
          drawOfferedBy: game.drawOfferedBy,
          position: game.position,
@@ -147,7 +154,7 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
          pending: game.pending,
          targets: targetPaths(),
          capturing:
-            statusMachine.currentState === GameStatus.IN_PROGRESS
+            statusService.machine.current === GameStatus.IN_PROGRESS
                ? rulesFor(game.position.variant).capturingPieces(game.position)
                : [],
       };
@@ -156,16 +163,13 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
    /*  Sets up the initial Position for a new Local Game in the given
       variant, abandoning an unfinished one first.  */
    function newGame(variant = GameVariant.ENGLISH) {
-      statusMachine.transition(statusMachine.currentState, GameStatus.IN_PROGRESS, {
-         variant,
-         operation: "new-game",
-      });
+      statusService.send({ type: "new-game", variant });
    }
 
    /*  Selects the Piece of the Color to move at the given Square, or
       clears the selection; a pending Capture must run to its end.  */
    function select(square) {
-      if (statusMachine.currentState !== GameStatus.IN_PROGRESS || game.pending) {
+      if (statusService.machine.current !== GameStatus.IN_PROGRESS || game.pending) {
          return;
       }
       const piece = game.position.pieces.find((candidate) => candidate.square === square);
@@ -178,16 +182,15 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
       multi-jump Capture pending, and any other Path is rejected with the
       Position unchanged.  */
    function move(path) {
-      if (statusMachine.currentState !== GameStatus.IN_PROGRESS) {
+      if (statusService.machine.current !== GameStatus.IN_PROGRESS) {
          return;
       }
       const rules = rulesFor(game.position.variant);
       if (rules.isLegalMove(game.position, path, game.position.colorToMove)) {
          const nextPosition = rules.applyMove(game.position, path);
          const result = rules.result(nextPosition);
-         const nextState = result ? GameStatus.FINISHED : GameStatus.IN_PROGRESS;
-         statusMachine.transition(GameStatus.IN_PROGRESS, nextState, {
-            operation: result ? "winning-move" : "move",
+         statusService.send({
+            type: result ? "winning-move" : "move",
             path,
             position: nextPosition,
             result,
@@ -198,37 +201,33 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
       ) {
          const cut = path.search(/[-x]/);
          const pending = { path, square: path.slice(cut + 1) };
-         statusMachine.transition(GameStatus.IN_PROGRESS, GameStatus.IN_PROGRESS, {
-            operation: "continue-capture",
-            pending,
-         });
+         statusService.send({ type: "continue-capture", pending });
       }
    }
 
    /*  Records the Draw Offer of the Color to move.  */
    function offerDraw() {
-      if (statusMachine.currentState !== GameStatus.IN_PROGRESS) {
+      if (statusService.machine.current !== GameStatus.IN_PROGRESS) {
          return;
       }
-      statusMachine.transition(GameStatus.IN_PROGRESS, GameStatus.DRAW_OFFERED);
+      statusService.send("offer-draw");
    }
 
    /*  Answers the pending Draw Offer: accepting ends the Game as a draw,
       declining returns it to the Color to move.  */
    function answerDraw(accept) {
-      if (statusMachine.currentState !== GameStatus.DRAW_OFFERED) {
+      if (statusService.machine.current !== GameStatus.DRAW_OFFERED) {
          return;
       }
-      const nextState = accept ? GameStatus.FINISHED : GameStatus.IN_PROGRESS;
-      statusMachine.transition(GameStatus.DRAW_OFFERED, nextState);
+      statusService.send(accept ? "accept-draw" : "decline-draw");
    }
 
    /*  Ends the Game as a win for the opponent of the Color to move.  */
    function resign() {
-      if (statusMachine.currentState !== GameStatus.IN_PROGRESS) {
+      if (statusService.machine.current !== GameStatus.IN_PROGRESS) {
          return;
       }
-      statusMachine.transition(GameStatus.IN_PROGRESS, GameStatus.FINISHED, { operation: "resign" });
+      statusService.send("resign");
    }
 
    /*  Injects a saved Game -- the { position, moves, status, result }
@@ -244,7 +243,7 @@ export function createGameController({ mode = GameMode.LOCAL, position = null } 
          selected: null,
          pending: null,
       };
-      statusMachine.restore(saved.status);
+      statusService = createStatusService(saved.status);
       emit(EVENTS.CHANGE);
    }
 

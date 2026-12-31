@@ -11,7 +11,7 @@ import { EVENTS } from "../constants/events.js";
 import { Color, GameMode, GameResult, GameStatus, RoomPart } from "../constants/states.js";
 import { serverUrl } from "./server-config.js";
 import { createEmitter } from "../utils/emitter.js";
-import { createStateMachine } from "../utils/state-machine.js";
+import { action, createMachine, guard, interpret, state, transition } from "robot3";
 
 const CLIENT_ID_PREFIX = "checkers.clientId.v1.";
 const ROOM_TTL_MS = 3600_000;
@@ -31,7 +31,7 @@ export function createNetworkManager({ controller }) {
    /** @type {number} Number of moves already sent to the Room. */
    let sentCount = 0;
 
-   const statusMachine = createStateMachine(controller.state().status);
+   let statusTransitionHandled = false;
    let applyingRemote = false;
    let lastTurn = null;
 
@@ -43,86 +43,124 @@ export function createNetworkManager({ controller }) {
       sentCount = state.moves.length;
    }
 
-   function sendTransitionMoves({ detail }) {
-      sendMoves(detail.state);
-   }
+   const statusStates = {
+      [GameStatus.CREATED]: state(
+         transition(
+            GameStatus.CREATED,
+            GameStatus.CREATED,
+            action((_context, event) => sendMoves(event.state)),
+         ),
+         transition(
+            GameStatus.IN_PROGRESS,
+            GameStatus.IN_PROGRESS,
+            action((_context, event) => {
+               sentCount = event.state.moves.length;
+            }),
+         ),
+      ),
+      [GameStatus.IN_PROGRESS]: state(
+         transition(
+            GameStatus.IN_PROGRESS,
+            GameStatus.IN_PROGRESS,
+            action((_context, event) => sendMoves(event.state)),
+         ),
+         transition(
+            GameStatus.DRAW_OFFERED,
+            GameStatus.DRAW_OFFERED,
+            action((_context, event) => {
+               sendMoves(event.state);
+               roomClient.sendMove({
+                  clientId,
+                  number: event.state.moves.length + 1,
+                  kind: "offer-draw",
+               });
+            }),
+         ),
+         transition(
+            GameStatus.FINISHED,
+            GameStatus.FINISHED,
+            guard((_context, event) => event.state.moves.length > sentCount),
+            action((_context, event) => sendMoves(event.state)),
+         ),
+         transition(
+            GameStatus.FINISHED,
+            GameStatus.FINISHED,
+            guard((_context, event) => event.state.moves.length <= sentCount),
+            action((_context, event) => {
+               sendMoves(event.state);
+               roomClient.sendMove({
+                  clientId,
+                  number: event.state.moves.length + 1,
+                  kind: "resign",
+               });
+            }),
+         ),
+      ),
+      [GameStatus.DRAW_OFFERED]: state(
+         transition(
+            GameStatus.DRAW_OFFERED,
+            GameStatus.DRAW_OFFERED,
+            action((_context, event) => sendMoves(event.state)),
+         ),
+         transition(
+            GameStatus.IN_PROGRESS,
+            GameStatus.IN_PROGRESS,
+            guard((_context, event) => event.state.moves.length < sentCount),
+            action((_context, event) => {
+               sentCount = event.state.moves.length;
+            }),
+         ),
+         transition(
+            GameStatus.IN_PROGRESS,
+            GameStatus.IN_PROGRESS,
+            guard((_context, event) => event.state.moves.length >= sentCount),
+            action((_context, event) => {
+               sendMoves(event.state);
+               roomClient.sendMove({
+                  clientId,
+                  number: event.state.moves.length + 1,
+                  kind: "answer-draw",
+                  accept: false,
+               });
+            }),
+         ),
+         transition(
+            GameStatus.FINISHED,
+            GameStatus.FINISHED,
+            action((_context, event) => {
+               sendMoves(event.state);
+               roomClient.sendMove({
+                  clientId,
+                  number: event.state.moves.length + 1,
+                  kind: "answer-draw",
+                  accept: event.state.result === GameResult.DRAW,
+               });
+            }),
+         ),
+      ),
+      [GameStatus.FINISHED]: state(
+         transition(
+            GameStatus.FINISHED,
+            GameStatus.FINISHED,
+            action((_context, event) => sendMoves(event.state)),
+         ),
+         transition(
+            GameStatus.IN_PROGRESS,
+            GameStatus.IN_PROGRESS,
+            action((_context, event) => {
+               sentCount = event.state.moves.length;
+            }),
+         ),
+      ),
+   };
 
-   for (const status of Object.values(GameStatus)) {
-      statusMachine.registerTransition({
-         fromState: status,
-         toState: status,
-         handler: sendTransitionMoves,
+   function createStatusService(initialStatus) {
+      return interpret(createMachine(initialStatus, statusStates), () => {
+         statusTransitionHandled = true;
       });
    }
-   const resetMoveCount = ({ detail }) => {
-      sentCount = detail.state.moves.length;
-   };
-   statusMachine.registerTransition({
-      fromState: GameStatus.CREATED,
-      toState: GameStatus.IN_PROGRESS,
-      handler: resetMoveCount,
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.FINISHED,
-      toState: GameStatus.IN_PROGRESS,
-      handler: resetMoveCount,
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.DRAW_OFFERED,
-      toState: GameStatus.IN_PROGRESS,
-      handler: resetMoveCount,
-      condition: ({ detail }) => detail?.state?.moves.length < sentCount,
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.DRAW_OFFERED,
-      handler: ({ detail }) => {
-         sendMoves(detail.state);
-         roomClient.sendMove({ clientId, number: detail.state.moves.length + 1, kind: "offer-draw" });
-      },
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.DRAW_OFFERED,
-      toState: GameStatus.IN_PROGRESS,
-      handler: ({ detail }) => {
-         sendMoves(detail.state);
-         roomClient.sendMove({
-            clientId,
-            number: detail.state.moves.length + 1,
-            kind: "answer-draw",
-            accept: false,
-         });
-      },
-      condition: ({ detail }) => detail?.state?.moves.length >= sentCount,
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.DRAW_OFFERED,
-      toState: GameStatus.FINISHED,
-      handler: ({ detail }) => {
-         sendMoves(detail.state);
-         roomClient.sendMove({
-            clientId,
-            number: detail.state.moves.length + 1,
-            kind: "answer-draw",
-            accept: detail.state.result === GameResult.DRAW,
-         });
-      },
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.FINISHED,
-      handler: sendTransitionMoves,
-      condition: ({ detail }) => detail?.state?.moves.length > sentCount,
-   });
-   statusMachine.registerTransition({
-      fromState: GameStatus.IN_PROGRESS,
-      toState: GameStatus.FINISHED,
-      handler: ({ detail }) => {
-         sendMoves(detail.state);
-         roomClient.sendMove({ clientId, number: detail.state.moves.length + 1, kind: "resign" });
-      },
-      condition: ({ detail }) => detail?.state?.moves.length <= sentCount,
-   });
+
+   let statusService = createStatusService(controller.state().status);
 
    /*  Announces the turn to the subscribers: the local person may or may
       not play, and the event carries the flag only when it changed
@@ -145,11 +183,12 @@ export function createNetworkManager({ controller }) {
       sessionState = new SessionState(moves, parts, gameInRoom.position?.variant);
       ownColor = room.part === RoomPart.WHITE || room.part === RoomPart.BLACK ? room.part : null;
       sentCount = moves.length;
-      statusMachine.restore(gameInRoom.status === GameStatus.FINISHED ? GameStatus.FINISHED : GameStatus.IN_PROGRESS);
+      const status = gameInRoom.status === GameStatus.FINISHED ? GameStatus.FINISHED : GameStatus.IN_PROGRESS;
+      statusService = createStatusService(status);
       controller.resume({
          position: gameInRoom.position ?? null,
          moves: [...moves],
-         status: statusMachine.currentState,
+         status,
          result: gameInRoom.result ?? null,
       });
       emit(EVENTS.INIT);
@@ -163,11 +202,15 @@ export function createNetworkManager({ controller }) {
       if (applyingRemote) {
          applyingRemote = false;
          sentCount = state.moves.length;
-         statusMachine.restore(state.status);
+         statusService = createStatusService(state.status);
          return;
       }
-      const currentStatus = statusMachine.currentState;
-      statusMachine.transition(currentStatus, state.status, { state });
+      const currentStatus = statusService.machine.current;
+      statusTransitionHandled = false;
+      statusService.send({ type: state.status, state });
+      if (!statusTransitionHandled) {
+         throw new Error(`Unsupported online status transition: ${currentStatus} -> ${state.status}`);
+      }
    });
    controller.on(EVENTS.CHANGE, announceTurn);
 

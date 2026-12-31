@@ -5,11 +5,29 @@
 import { t } from "../i18n.js";
 import { EVENTS } from "../constants/events.js";
 import { createEmitter } from "../utils/emitter.js";
-import { createDialogStateMachine } from "../utils/state-machine.js";
+import { createMachine, guard, interpret, state, transition } from "robot3";
 
 export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton, roomList }) {
    const { on, emit } = createEmitter();
-   const dialogMachine = createDialogStateMachine(dialog);
+   const dialogClosed = "closed";
+   const dialogOpen = "open";
+   const dialogStates = {
+      [dialogClosed]: state(transition("show", dialogOpen)),
+      [dialogOpen]: state(
+         transition("close", dialogClosed, guard((_context, event) => event.source === "programmatic")),
+         transition("close", dialogClosed, guard((_context, event) => event.source === "native")),
+      ),
+   };
+   const dialogService = interpret(
+      createMachine(dialog.open ? dialogOpen : dialogClosed, dialogStates),
+      () => {},
+   );
+
+   dialog.addEventListener("close", () => {
+      if (dialogService.machine.current === dialogOpen && !dialog.open) {
+         dialogService.send({ type: "close", source: "native" });
+      }
+   });
    /*  Renders the own-Rooms list with a Join button per Room.  */
    function renderRooms(rooms) {
       roomList.textContent = "";
@@ -46,7 +64,12 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
       }
    });
 
-   closeButton.addEventListener("click", () => dialogMachine.close());
+   closeButton.addEventListener("click", () => {
+      if (dialogService.machine.current === dialogOpen) {
+         dialogService.send({ type: "close", source: "programmatic" });
+         dialog.close();
+      }
+   });
 
    /*  Shows the share link of the given Room together with the own-Rooms
       list, refreshed from the server.  */
@@ -54,7 +77,10 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
       shareInput.value = `${window.location.origin}${window.location.pathname}?online=${roomId}`;
       const rooms = await listRooms();
       renderRooms(rooms);
-      dialogMachine.show();
+      if (dialogService.machine.current === dialogClosed) {
+         dialogService.send("show");
+         dialog.showModal();
+      }
    }
 
    return { show, on };
