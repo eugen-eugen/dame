@@ -1,9 +1,0 @@
-{
-  "[javascript]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
-    "editor.rulers": [120],
-    "editor.tabSize": 3,
-    "editor.insertSpaces": true,
-    "editor.detectIndentation": false
-  }
-}
