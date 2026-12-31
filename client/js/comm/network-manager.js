@@ -11,6 +11,7 @@ import { EVENTS } from "../constants/events.js";
 import { Color, GameMode, GameResult, GameStatus, RoomPart } from "../constants/states.js";
 import { serverUrl } from "./server-config.js";
 import { createEmitter } from "../utils/emitter.js";
+import { createStateMachine } from "../utils/state-machine.js";
 
 const CLIENT_ID_PREFIX = "checkers.clientId.v1.";
 const ROOM_TTL_MS = 3600_000;
@@ -30,9 +31,98 @@ export function createNetworkManager({ controller }) {
    /** @type {number} Number of moves already sent to the Room. */
    let sentCount = 0;
 
-   let lastStatus = GameStatus.CREATED;
+   const statusMachine = createStateMachine(controller.state().status);
    let applyingRemote = false;
    let lastTurn = null;
+
+   function sendMoves(state) {
+      let number = sentCount;
+      for (const path of state.moves.slice(sentCount)) {
+         roomClient.sendMove({ clientId, number: ++number, path });
+      }
+      sentCount = state.moves.length;
+   }
+
+   function sendTransitionMoves({ detail }) {
+      sendMoves(detail.state);
+   }
+
+   for (const status of Object.values(GameStatus)) {
+      statusMachine.registerTransition({
+         fromState: status,
+         toState: status,
+         handler: sendTransitionMoves,
+      });
+   }
+   const resetMoveCount = ({ detail }) => {
+      sentCount = detail.state.moves.length;
+   };
+   statusMachine.registerTransition({
+      fromState: GameStatus.CREATED,
+      toState: GameStatus.IN_PROGRESS,
+      handler: resetMoveCount,
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.FINISHED,
+      toState: GameStatus.IN_PROGRESS,
+      handler: resetMoveCount,
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.DRAW_OFFERED,
+      toState: GameStatus.IN_PROGRESS,
+      handler: resetMoveCount,
+      condition: ({ detail }) => detail?.state?.moves.length < sentCount,
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.IN_PROGRESS,
+      toState: GameStatus.DRAW_OFFERED,
+      handler: ({ detail }) => {
+         sendMoves(detail.state);
+         roomClient.sendMove({ clientId, number: detail.state.moves.length + 1, kind: "offer-draw" });
+      },
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.DRAW_OFFERED,
+      toState: GameStatus.IN_PROGRESS,
+      handler: ({ detail }) => {
+         sendMoves(detail.state);
+         roomClient.sendMove({
+            clientId,
+            number: detail.state.moves.length + 1,
+            kind: "answer-draw",
+            accept: false,
+         });
+      },
+      condition: ({ detail }) => detail?.state?.moves.length >= sentCount,
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.DRAW_OFFERED,
+      toState: GameStatus.FINISHED,
+      handler: ({ detail }) => {
+         sendMoves(detail.state);
+         roomClient.sendMove({
+            clientId,
+            number: detail.state.moves.length + 1,
+            kind: "answer-draw",
+            accept: detail.state.result === GameResult.DRAW,
+         });
+      },
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.IN_PROGRESS,
+      toState: GameStatus.FINISHED,
+      handler: sendTransitionMoves,
+      condition: ({ detail }) => detail?.state?.moves.length > sentCount,
+   });
+   statusMachine.registerTransition({
+      fromState: GameStatus.IN_PROGRESS,
+      toState: GameStatus.FINISHED,
+      handler: ({ detail }) => {
+         sendMoves(detail.state);
+         roomClient.sendMove({ clientId, number: detail.state.moves.length + 1, kind: "resign" });
+      },
+      condition: ({ detail }) => detail?.state?.moves.length <= sentCount,
+   });
 
    /*  Announces the turn to the subscribers: the local person may or may
       not play, and the event carries the flag only when it changed
@@ -55,11 +145,11 @@ export function createNetworkManager({ controller }) {
       sessionState = new SessionState(moves, parts, gameInRoom.position?.variant);
       ownColor = room.part === RoomPart.WHITE || room.part === RoomPart.BLACK ? room.part : null;
       sentCount = moves.length;
-      lastStatus = gameInRoom.status === GameStatus.FINISHED ? GameStatus.FINISHED : GameStatus.IN_PROGRESS;
+      statusMachine.restore(gameInRoom.status === GameStatus.FINISHED ? GameStatus.FINISHED : GameStatus.IN_PROGRESS);
       controller.resume({
          position: gameInRoom.position ?? null,
          moves: [...moves],
-         status: lastStatus,
+         status: statusMachine.currentState,
          result: gameInRoom.result ?? null,
       });
       emit(EVENTS.INIT);
@@ -73,37 +163,11 @@ export function createNetworkManager({ controller }) {
       if (applyingRemote) {
          applyingRemote = false;
          sentCount = state.moves.length;
-         lastStatus = state.status;
+         statusMachine.restore(state.status);
          return;
       }
-      const hadNewMoves = state.moves.length > sentCount;
-      let number = sentCount;
-      for (const path of state.moves.slice(sentCount)) {
-         roomClient.sendMove({ clientId, number: ++number, path });
-      }
-      sentCount = state.moves.length;
-      if (state.status === GameStatus.DRAW_OFFERED && lastStatus === GameStatus.IN_PROGRESS) {
-         roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "offer-draw" });
-      } else if (state.status === GameStatus.FINISHED && lastStatus === GameStatus.DRAW_OFFERED) {
-         roomClient.sendMove({
-            clientId,
-            number: state.moves.length + 1,
-            kind: "answer-draw",
-            accept: state.result === GameResult.DRAW,
-         });
-      } else if (state.status === GameStatus.IN_PROGRESS && lastStatus === GameStatus.DRAW_OFFERED) {
-         /*  the local person declined the Draw Offer  */
-         roomClient.sendMove({
-            clientId,
-            number: state.moves.length + 1,
-            kind: "answer-draw",
-            accept: false,
-         });
-      } else if (state.status === GameStatus.FINISHED && lastStatus === GameStatus.IN_PROGRESS && !hadNewMoves) {
-         /*  a finish without a new Move is a Resignation  */
-         roomClient.sendMove({ clientId, number: state.moves.length + 1, kind: "resign" });
-      }
-      lastStatus = state.status;
+      const currentStatus = statusMachine.currentState;
+      statusMachine.transition(currentStatus, state.status, { state });
    });
    controller.on(EVENTS.CHANGE, announceTurn);
 
@@ -113,10 +177,16 @@ export function createNetworkManager({ controller }) {
       Messages carry the Draw Offer, its answer, or a Resignation.  */
    roomClient.on("move", (data) => {
       const state = controller.state();
-      if (!data || typeof data !== "object" || !state.position || !sessionState) return;
-      if (data.number !== state.moves.length + 1) return;
+      if (!data || typeof data !== "object" || !state.position || !sessionState) {
+         return;
+      }
+      if (data.number !== state.moves.length + 1) {
+         return;
+      }
       const color = sessionState.parts[data.fromClient];
-      if (color !== Color.WHITE && color !== Color.BLACK) return;
+      if (color !== Color.WHITE && color !== Color.BLACK) {
+         return;
+      }
       let apply = null;
       if (data.kind === "offer-draw") {
          if (state.status === GameStatus.IN_PROGRESS && color === state.position.colorToMove) {
@@ -184,7 +254,9 @@ export function createNetworkManager({ controller }) {
       Game only for the seated Color while it is that Color's turn.  */
    function canPlay() {
       const state = controller.state();
-      if (state.mode !== GameMode.ONLINE) return true;
+      if (state.mode !== GameMode.ONLINE) {
+         return true;
+      }
       return ownColor !== null && ownColor === state.position?.colorToMove;
    }
 

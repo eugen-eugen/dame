@@ -4,11 +4,12 @@
 
 import { t } from "../i18n.js";
 import { EVENTS } from "../constants/events.js";
-import { DialogState } from "../constants/states.js";
 import { createEmitter } from "../utils/emitter.js";
+import { createDialogStateMachine } from "../utils/state-machine.js";
 
 export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton, roomList }) {
    const { on, emit } = createEmitter();
+   const dialogMachine = createDialogStateMachine(dialog);
    /*  Renders the own-Rooms list with a Join button per Room.  */
    function renderRooms(rooms) {
       roomList.textContent = "";
@@ -45,7 +46,7 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
       }
    });
 
-   closeButton.addEventListener("click", () => dialog.close());
+   closeButton.addEventListener("click", () => dialogMachine.close());
 
    /*  Shows the share link of the given Room together with the own-Rooms
       list, refreshed from the server.  */
@@ -53,7 +54,7 @@ export function createOnlineDialog({ dialog, shareInput, copyButton, closeButton
       shareInput.value = `${window.location.origin}${window.location.pathname}?online=${roomId}`;
       const rooms = await listRooms();
       renderRooms(rooms);
-      if (dialog.open === DialogState.CLOSED) dialog.showModal();
+      dialogMachine.show();
    }
 
    return { show, on };

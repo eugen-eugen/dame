@@ -21,7 +21,9 @@ vi.mock("multiplay", () => {
          joinRoom: (roomId) => state.joinRoomImpl(roomId),
          sendMove: (data) => state.sent.push(data),
          on: (event, callback) => {
-            if (!state.listeners.has(event)) state.listeners.set(event, []);
+            if (!state.listeners.has(event)) {
+               state.listeners.set(event, []);
+            }
             state.listeners.get(event).push(callback);
          },
          off: () => {},
@@ -204,6 +206,26 @@ describe("Online adapter move relay", () => {
       const path = rulesFor(position.variant).legalMoves(position)[0];
       controller.move(path);
       expect(__state.sent).toEqual([{ clientId: "client-1", number: 2, path }]);
+   });
+
+   test("resets the sent move number when a finished game is restarted", async () => {
+      const { controller, network } = setup(RoomPart.BLACK);
+      await network.createRoom();
+      const firstPosition = controller.state().position;
+      const firstPath = rulesFor(firstPosition.variant).legalMoves(firstPosition)[0];
+      controller.move(firstPath);
+      controller.resign();
+      controller.newGame();
+      const position = controller.state().position;
+      const path = rulesFor(position.variant).legalMoves(position)[0];
+
+      controller.move(path);
+
+      expect(__state.sent).toEqual([
+         { clientId: "client-1", number: 1, path: firstPath },
+         { clientId: "client-1", number: 2, kind: "resign" },
+         { clientId: "client-1", number: 1, path },
+      ]);
    });
 });
 
